@@ -1,0 +1,20 @@
+{
+  "name": "vue-graphql-explorer-collections-playground-vue2",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "graphql": "^16.14.0",
+    "vue": "2.7.16",
+    "vue-demi": "^0.14.10",
+    "vue-graphql-explorer": "^0.3.0-beta.1",
+    "vue-graphql-explorer-collections": "file:../.."
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue2": "^2.3.4",
+    "vite": "^7.3.8"
+  }
+}

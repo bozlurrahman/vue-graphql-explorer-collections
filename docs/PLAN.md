@@ -186,11 +186,28 @@ Parsed in the browser, saved through the adapter (`/import` on the server for on
   - Left for COL-03 (needs core `0.3.0-beta.1` on npm, EXP-16): peer and dev dependency on
     `vue-graphql-explorer`, the `ExplorerPlugin` type instead of the local one, the Vite alias to `vue2/plugin` and
     `vue3/plugin`, and the weekly CI run against the core's `next` tag. CI has not run on GitHub yet.
-- [ ] **COL-02 Playgrounds and demo server.** `playground/vue3`, `playground/vue2` (core from npm, plugin from this
+- [x] **COL-02 Playgrounds and demo server.** Done 2026-12-07, except the collections handler in the demo server (comes with COL-05). `playground/vue3`, `playground/vue2` (core from npm, plugin from this
   repository), `playground/server`: a small GraphQL schema plus the collections handler on SQLite in one process, so
   contributors need nothing else. `npm run playground`, `npm run playground:vue2`.
-- [ ] **COL-03 Local adapter, panel, save and open.** Data model types, local adapter, tree panel with all actions
+- [x] **COL-03 Local adapter, panel, save and open.** Done 2026-12-07. Data model types, local adapter, tree panel with all actions
   except drag and drop, `Ctrl+S`, tab `meta`, unsaved dot, open with `focusExisting`.
+  - Done (COL-02, COL-03): core `vue-graphql-explorer@0.3.0-beta.1` as peer (`^0.3.0-beta.1`) and dev dependency;
+    `output.paths` sends each build to `vue-graphql-explorer/vue2/plugin` or `/vue3/plugin`; the Vue 2.7 test run
+    aliases the explorer's Vue 2.7 build. `CollectionsAdapter` interface with `ConflictError`, local adapter on
+    `api.storage`, `{ adapter }` option for a host's own storage; `{ url }` switches the plugin off with a clear
+    message until COL-05. State per explorer in `src/browser/state.ts` (found by the `api` prop). Panel with
+    `ExplorerTree` and `ExplorerDialog`: new collection, row menu (new folder, rename, duplicate with children,
+    move to, delete with count), search that keeps ancestors. Header item "Save" plus `Ctrl+S` command: update in
+    place when the tab has a saved request (`meta.nodeId`), else the save dialog (name, target, new collection),
+    credential headers removed with a note. Unsaved dot through `api.tabs.setBadge`. Open with `focusExisting`.
+    Playgrounds `playground/vue3` and `playground/vue2` (core from npm, plugin linked), demo server
+    `playground/server/index.mjs` on :4100 (books API, HTTP only, so the core demo server can run on :4000 at the
+    same time). Weekly CI run against `vue-graphql-explorer@next` (`.github/workflows/core-next.yml`).
+  - Checked: lint, typecheck, 14 tests on Vue 3 (local adapter, options, server stub, 5 component tests in a real
+    explorer: save without credential headers, unsaved dot and save in place, open and focus, panel actions and
+    search, `url` isolation) and the 5 component tests on Vue 2.7; build; both playgrounds in headless Chrome
+    (save dialog, tree, dot after an edit, dot gone after Ctrl+S, tree after a reload): no console warnings.
+  - Found: the plugin icon looked like the explorer's own folder icon; now a bookmark.
 - [ ] **COL-04 Environments.** Picker, editor dialog, `{{name}}` in variables and headers, unknown-name stop, secret
   values only in the browser.
 - [ ] **COL-05 Server entry.** Handler, validation, `authorize` required, SQLite store, migrations, HTTP adapter,
@@ -230,9 +247,9 @@ Then update the status table below.
 
 | ID     | Item                                              | Status                                                     |
 | ------ | ------------------------------------------------- | ---------------------------------------------------------- |
-| COL-01 | Repository and scaffold | done 2026-12-07 (not committed); core peer dependency and weekly `next` CI come with COL-03 |
-| COL-02 | Playgrounds and demo server                       | planned 2026-12-07                                         |
-| COL-03 | Local adapter, panel, save and open               | planned 2026-12-07                                         |
+| COL-01 | Repository and scaffold | done 2026-12-07 (`12039e1`) |
+| COL-02 | Playgrounds and demo server | done 2026-12-07 (collections handler in the demo server with COL-05) |
+| COL-03 | Local adapter, panel, save and open | done 2026-12-07 |
 | COL-04 | Environments                                      | planned 2026-12-07                                         |
 | COL-05 | Server entry, SQLite, HTTP adapter; release 0.1.0 | planned 2026-12-07                                         |
 | COL-06 | PostgreSQL, MySQL/MariaDB, MongoDB stores         | planned 2026-12-07                                         |

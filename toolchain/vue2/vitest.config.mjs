@@ -26,10 +26,19 @@ export default defineConfig({
       { find: /^vue-demi$/, replacement: join(root, 'node_modules/vue-demi/lib/v2.7/index.mjs') },
       { find: /^@vue\/test-utils$/, replacement: join(here, 'node_modules/@vue/test-utils/dist/vue-test-utils.js') },
       { find: /^#mount$/, replacement: join(root, 'test/component/mount-vue2.ts') },
+      // The explorer's Vue 2.7 build, as a Vue 2 host gets it.
+      {
+        find: /^vue-graphql-explorer\/plugin$/,
+        replacement: join(root, 'node_modules/vue-graphql-explorer/dist/vue2/plugin.js'),
+      },
+      {
+        find: /^vue-graphql-explorer$/,
+        replacement: join(root, 'node_modules/vue-graphql-explorer/dist/vue2/index.js'),
+      },
     ],
   },
   test: {
     include: ['test/component/**/*.test.ts'],
-    server: { deps: { inline: ['vue-demi'] } },
+    server: { deps: { inline: ['vue-demi', 'vue-graphql-explorer'] } },
   },
 });

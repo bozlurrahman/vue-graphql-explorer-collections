@@ -1,0 +1,47 @@
+# Weekly run against the explorer's newest prerelease (`vue-graphql-explorer@next`), so a change in the plugin API
+# that breaks this plugin shows before the explorer releases it. Also runs by hand (Actions > Core next > Run).
+name: Core next
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Vue ${{ matrix.vue }} with vue-graphql-explorer@next
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        vue: ['2.7', '3']
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            toolchain/vue2/package-lock.json
+
+      - name: Install
+        run: |
+          npm ci
+          npm ci --prefix toolchain/vue2
+          npm install --no-save vue-graphql-explorer@next
+
+      - name: Tests (Vue 3)
+        if: matrix.vue == '3'
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Component tests (Vue 2.7)
+        if: matrix.vue == '2.7'
+        run: npm run test:vue2

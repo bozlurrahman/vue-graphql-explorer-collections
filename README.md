@@ -9,8 +9,9 @@ and Vue 3:
 - optional Node server part, so a team shares one set of collections in SQLite (default), PostgreSQL,
   MySQL/MariaDB or MongoDB
 
-> **Status: in development, not published yet.** It needs the plugin API of `vue-graphql-explorer` 0.3.0. The
-> work plan is in [`docs/PLAN.md`](docs/PLAN.md).
+> **Status: in development, not published yet.** Works with `vue-graphql-explorer` 0.3.0-beta.1 and local storage
+> (one browser): collections, folders, save with Ctrl+S, unsaved-changes dot. Environments, the server part and
+> import come next; the work plan is in [`docs/PLAN.md`](docs/PLAN.md).
 
 ## Planned usage
 
@@ -37,6 +38,13 @@ app.use(
 ```
 
 Credential headers are never saved, and environment values marked secret never leave the browser.
+
+## Try it
+
+```bash
+npm run setup && npm run build
+npm run playground        # Vue 3 playground (opens on Vite's port); npm run playground:vue2 for Vue 2.7
+```
 
 ## Contributing
 

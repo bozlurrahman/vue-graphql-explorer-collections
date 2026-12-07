@@ -1,15 +1,236 @@
+<!-- Sidebar panel: tree of collections, folders and saved requests (COL-03). -->
 <script setup lang="ts">
-// Sidebar panel of the collections plugin. COL-01 scaffold: empty state only; the tree comes in COL-03.
-defineProps<{
-  /** ExplorerPluginApi from vue-graphql-explorer/plugin (typed once core 0.3.0-beta.1 is on npm, COL-03). */
-  api?: unknown;
-}>();
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue-demi';
+import {
+  ExplorerDialog,
+  ExplorerTree,
+  PlusIcon,
+  UnStyledButton,
+  type ExplorerPluginApi,
+} from 'vue-graphql-explorer/plugin';
+import { stateFor } from '../state';
+
+interface Props {
+  api: ExplorerPluginApi;
+}
+const props = defineProps<Props>();
+
+const state = stateFor(props.api);
+// Top-level bindings, so the template unwraps the refs.
+const { nodes, tree, visibleExpanded, selected, loading, error, search, containers, byId } = state;
+
+function onSearch(event: Event) {
+  search.value = (event.target as HTMLInputElement).value;
+}
+
+// ── Row menu ─────────────────────────────────────────────────────────────────
+const menu = ref<{ id: string; top: number; left: number } | null>(null);
+const menuNode = computed(() => (menu.value ? (byId.value.get(menu.value.id) ?? null) : null));
+
+function openMenu(id: string, event: MouseEvent) {
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  menu.value = { id, top: rect.bottom + 2, left: Math.max(4, rect.right - 160) };
+  nextTick(() => document.querySelector<HTMLElement>('.gx-menu button')?.focus());
+}
+function closeMenu() {
+  menu.value = null;
+}
+function onDocumentMouseDown(event: MouseEvent) {
+  if (menu.value && !(event.target as HTMLElement).closest?.('.gx-menu')) closeMenu();
+}
+function onMenuKeyDown(event: KeyboardEvent) {
+  if (event.key === 'Escape') closeMenu();
+}
+onMounted(() => document.addEventListener('mousedown', onDocumentMouseDown));
+onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentMouseDown));
+
+// ── Name dialog: new collection, new folder, rename ─────────────────────────
+const nameDialog = ref<{ mode: 'collection' | 'folder' | 'rename'; id: string | null; title: string } | null>(null);
+const nameValue = ref('');
+
+function openNewCollection() {
+  nameDialog.value = { mode: 'collection', id: null, title: 'New collection' };
+  nameValue.value = '';
+}
+function openNewFolder(parentId: string) {
+  closeMenu();
+  nameDialog.value = { mode: 'folder', id: parentId, title: 'New folder' };
+  nameValue.value = '';
+}
+function openRename(id: string) {
+  closeMenu();
+  nameDialog.value = { mode: 'rename', id, title: 'Rename' };
+  nameValue.value = byId.value.get(id)?.name ?? '';
+}
+async function confirmName() {
+  const dialog = nameDialog.value;
+  const name = nameValue.value.trim();
+  if (!dialog || !name) return;
+  nameDialog.value = null;
+  if (dialog.mode === 'rename') await state.rename(dialog.id!, name);
+  else await state.createContainer(dialog.mode, name, dialog.mode === 'folder' ? dialog.id : null);
+}
+
+// ── Delete ───────────────────────────────────────────────────────────────────
+const deleteId = ref<string | null>(null);
+const deleteNode = computed(() => (deleteId.value ? (byId.value.get(deleteId.value) ?? null) : null));
+const deleteCount = computed(() => (deleteId.value ? state.subtree(deleteId.value).length - 1 : 0));
+function openDelete(id: string) {
+  closeMenu();
+  deleteId.value = id;
+}
+async function confirmDelete() {
+  const id = deleteId.value;
+  deleteId.value = null;
+  if (id) await state.remove(id);
+}
+
+// ── Move ─────────────────────────────────────────────────────────────────────
+const moveId = ref<string | null>(null);
+const moveTarget = ref('');
+const moveTargets = computed(() => {
+  if (!moveId.value) return [];
+  const blocked = new Set(state.subtree(moveId.value));
+  const current = byId.value.get(moveId.value)?.parentId;
+  return containers.value.filter(c => !blocked.has(c.id) && c.id !== current);
+});
+function openMove(id: string) {
+  closeMenu();
+  moveId.value = id;
+  moveTarget.value = '';
+  nextTick(() => (moveTarget.value = moveTargets.value[0]?.id ?? ''));
+}
+async function confirmMove() {
+  const id = moveId.value;
+  moveId.value = null;
+  if (id && moveTarget.value) await state.move(id, moveTarget.value);
+}
+
+async function duplicateItem(id: string) {
+  closeMenu();
+  await state.duplicate(id);
+}
+
+const indent = (depth: number) => '  '.repeat(depth);
 </script>
 
 <template>
-  <section class="gx-collections">
-    <h2 class="gx-collections-title">Collections</h2>
-    <p class="gx-collections-empty">No collections yet.</p>
+  <section class="gx-collections" aria-label="Collections">
+    <header class="gx-collections-header">
+      <strong>Collections</strong>
+      <UnStyledButton
+        type="button"
+        class="gx-icon-button"
+        title="New collection"
+        aria-label="New collection"
+        @click="openNewCollection"
+      >
+        <PlusIcon aria-hidden="true" />
+      </UnStyledButton>
+    </header>
+
+    <div class="gx-collections-body">
+      <input
+        v-if="nodes.length"
+        class="gx-search"
+        type="search"
+        placeholder="Search by name"
+        aria-label="Search collections"
+        :value="search"
+        @input="onSearch"
+      />
+      <p v-if="error" class="gx-error" role="alert">{{ error }}</p>
+      <p v-if="loading && !nodes.length" class="gx-empty">Loading…</p>
+      <p v-else-if="!nodes.length" class="gx-empty">
+        No collections yet. Press Ctrl+S in a tab to save its request, or create a collection with +.
+      </p>
+      <p v-else-if="!tree.length" class="gx-empty">Nothing matches.</p>
+      <ExplorerTree
+        v-else
+        :items="tree"
+        :expanded="visibleExpanded"
+        :selected="selected"
+        label="Collections"
+        @toggle="state.toggle"
+        @select="state.open"
+      >
+        <template #actions="{ item }">
+          <UnStyledButton
+            type="button"
+            class="gx-icon-button gx-more"
+            title="More actions"
+            :aria-label="'Actions for ' + item.label"
+            aria-haspopup="menu"
+            @click="openMenu(item.id, $event)"
+          >
+            ⋯
+          </UnStyledButton>
+        </template>
+      </ExplorerTree>
+    </div>
+
+    <ul
+      v-if="menu && menuNode"
+      class="gx-menu"
+      role="menu"
+      :style="{ top: menu.top + 'px', left: menu.left + 'px' }"
+      @keydown="onMenuKeyDown"
+    >
+      <li v-if="menuNode.kind !== 'request'" role="none">
+        <button type="button" role="menuitem" @click="openNewFolder(menuNode.id)">New folder</button>
+      </li>
+      <li role="none">
+        <button type="button" role="menuitem" @click="openRename(menuNode.id)">Rename</button>
+      </li>
+      <li role="none">
+        <button type="button" role="menuitem" @click="duplicateItem(menuNode.id)">Duplicate</button>
+      </li>
+      <li v-if="menuNode.kind !== 'collection'" role="none">
+        <button type="button" role="menuitem" @click="openMove(menuNode.id)">Move to…</button>
+      </li>
+      <li role="none">
+        <button type="button" role="menuitem" class="gx-danger" @click="openDelete(menuNode.id)">Delete</button>
+      </li>
+    </ul>
+
+    <ExplorerDialog :open="!!nameDialog" :title="nameDialog ? nameDialog.title : ''" @close="nameDialog = null">
+      <label class="gx-field">
+        <span>Name</span>
+        <input v-model="nameValue" type="text" class="gx-input" @keydown.enter.prevent="confirmName" />
+      </label>
+      <template #actions>
+        <button type="button" @click="nameDialog = null">Cancel</button>
+        <button type="button" :disabled="!nameValue.trim()" @click="confirmName">Save</button>
+      </template>
+    </ExplorerDialog>
+
+    <ExplorerDialog :open="!!deleteNode" title="Delete" @close="deleteId = null">
+      <p v-if="deleteNode" class="gx-text">
+        Delete "{{ deleteNode.name }}"
+        <template v-if="deleteCount">
+          and the {{ deleteCount }} {{ deleteCount === 1 ? 'item' : 'items' }} in it
+        </template>
+        ? This cannot be undone.
+      </p>
+      <template #actions>
+        <button type="button" @click="deleteId = null">Cancel</button>
+        <button type="button" class="gx-danger" @click="confirmDelete">Delete</button>
+      </template>
+    </ExplorerDialog>
+
+    <ExplorerDialog :open="!!moveId" title="Move to" @close="moveId = null">
+      <p v-if="!moveTargets.length" class="gx-text">There is no other collection or folder to move it to.</p>
+      <label v-else class="gx-field">
+        <span>Collection or folder</span>
+        <select v-model="moveTarget" class="gx-input">
+          <option v-for="c in moveTargets" :key="c.id" :value="c.id">{{ indent(c.depth) }}{{ c.path }}</option>
+        </select>
+      </label>
+      <template #actions>
+        <button type="button" @click="moveId = null">Cancel</button>
+        <button type="button" :disabled="!moveTarget" @click="confirmMove">Move</button>
+      </template>
+    </ExplorerDialog>
   </section>
 </template>
 
@@ -17,17 +238,139 @@ defineProps<{
 .gx-collections {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  height: 100%;
 }
 
-.gx-collections-title {
-  margin: 0;
-  font-size: 1.1em;
-  font-weight: 600;
+.gx-collections-header {
+  align-items: center;
+  border-bottom: 1px solid hsla(var(--color-neutral), var(--alpha-background-heavy));
+  display: flex;
+  justify-content: space-between;
+  padding: var(--px-8) var(--px-12);
 }
 
-.gx-collections-empty {
+.gx-collections-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--px-8);
+}
+
+.gx-icon-button {
+  align-items: center;
+  border-radius: var(--border-radius-4);
+  color: hsla(var(--color-neutral), var(--alpha-secondary));
+  display: inline-flex;
+  height: 24px;
+  justify-content: center;
+  width: 24px;
+}
+
+.gx-icon-button:hover {
+  background: hsla(var(--color-neutral), var(--alpha-background-medium));
+  color: hsl(var(--color-neutral));
+}
+
+.gx-icon-button :deep(svg) {
+  height: 14px;
+  width: 14px;
+}
+
+.gx-search {
+  background: hsla(var(--color-neutral), var(--alpha-background-light));
+  border: 1px solid transparent;
+  border-radius: var(--border-radius-4);
+  box-sizing: border-box;
+  color: hsl(var(--color-neutral));
+  font: inherit;
+  margin-bottom: var(--px-8);
+  padding: var(--px-4) var(--px-8);
+  width: 100%;
+}
+
+.gx-search:focus {
+  border-color: hsla(var(--color-neutral), var(--alpha-background-heavy));
+  outline: none;
+}
+
+.gx-empty,
+.gx-error {
+  font-size: var(--font-size-hint);
+  margin: var(--px-8) var(--px-4);
+}
+
+.gx-empty {
+  color: hsla(var(--color-neutral), var(--alpha-secondary));
+}
+
+.gx-error {
+  color: hsl(var(--color-error));
+}
+
+.gx-menu {
+  background: hsl(var(--color-base));
+  border: 1px solid hsla(var(--color-neutral), var(--alpha-background-heavy));
+  border-radius: var(--border-radius-4);
+  list-style: none;
   margin: 0;
-  opacity: 0.7;
+  min-width: 160px;
+  padding: var(--px-4);
+  position: fixed;
+  z-index: 30;
+}
+
+.gx-menu button {
+  background: none;
+  border: none;
+  border-radius: var(--border-radius-4);
+  color: hsl(var(--color-neutral));
+  cursor: pointer;
+  display: block;
+  font: inherit;
+  padding: var(--px-4) var(--px-8);
+  text-align: left;
+  width: 100%;
+}
+
+.gx-menu button:hover,
+.gx-menu button:focus-visible {
+  background: hsla(var(--color-neutral), var(--alpha-background-light));
+  outline: none;
+}
+
+.gx-danger {
+  color: hsl(var(--color-error)) !important;
+}
+</style>
+
+<style>
+/* Dialog content: the dialogs are portalled to <body>, outside this component's scope. */
+.gx-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--px-4);
+  margin-bottom: var(--px-12);
+}
+
+.gx-field > span {
+  font-size: var(--font-size-hint);
+}
+
+.gx-input {
+  background: hsla(var(--color-neutral), var(--alpha-background-light));
+  border: 1px solid hsla(var(--color-neutral), var(--alpha-background-heavy));
+  border-radius: var(--border-radius-4);
+  color: hsl(var(--color-neutral));
+  font: inherit;
+  padding: var(--px-6) var(--px-8);
+}
+
+.gx-text {
+  margin: 0 0 var(--px-8);
+}
+
+.gx-note {
+  font-size: var(--font-size-hint);
+  margin: 0 0 var(--px-8);
+  opacity: 0.8;
 }
 </style>

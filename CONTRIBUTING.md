@@ -25,7 +25,11 @@ git clone https://github.com/<your-user>/vue-graphql-explorer-collections.git
 cd vue-graphql-explorer-collections
 npm run setup        # installs the root (Vue 3) and toolchain/vue2 (the Vue 2.7 compiler)
 npm run build        # dist/vue3, dist/vue2, dist/server and dist/types
+npm run playground   # demo GraphQL server on :4100 + Vue 3 playground; `npm run playground:vue2` for Vue 2.7
 ```
+
+The playgrounds use the published `vue-graphql-explorer` and this repository's build (run `npm run build` after a
+change). The demo server answers `POST /graphql` with a small books API and keeps nothing between restarts.
 
 ## Project layout
 

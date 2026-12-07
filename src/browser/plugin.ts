@@ -1,43 +1,52 @@
-// `createCollectionsPlugin`: the object a host passes in `<GraphqlExplorer :plugins>`.
-// The shape follows core EXP-16 (`defineExplorerPlugin`). Until core 0.3.0-beta.1 is on npm the type is local;
-// COL-03 replaces it with `ExplorerPlugin` from vue-graphql-explorer/plugin.
+// `createCollectionsPlugin`: the plugin a host passes in `<GraphqlExplorer :plugins>`.
+import { defineExplorerPlugin, type ExplorerPlugin } from 'vue-graphql-explorer/plugin';
 import CollectionsPanel from './components/CollectionsPanel.vue';
+import SaveButton from './components/SaveButton.vue';
+import { createLocalAdapter } from './adapters/local';
+import type { CollectionsAdapter } from './adapters/types';
+import { createCollectionsState } from './state';
 
 export type CollectionsPluginOptions =
-  /** Shared collections through the server entry mounted at this URL (same origin or CORS). */
-  | { url: string; storage?: never }
+  /** Shared collections through the server entry mounted at this URL (same origin or CORS). Comes with 0.1.0. */
+  | { url: string; storage?: never; adapter?: never }
   /** One browser only, in the explorer's localStorage. For trying it out and for tests. */
-  | { storage: 'local'; url?: never };
+  | { storage: 'local'; url?: never; adapter?: never }
+  /** The host's own storage. */
+  | { adapter: CollectionsAdapter; url?: never; storage?: never };
 
-export interface CollectionsPluginDefinition {
-  id: 'collections';
-  title: string;
-  icon: string;
-  apiVersion: 1;
-  panel: unknown;
-  options: Readonly<CollectionsPluginOptions>;
-}
-
-// 24px folder outline, stroke uses the explorer's icon colour.
+// 24px bookmark outline (the explorer's own panels use folder and book icons); stroke uses the icon colour.
 const icon =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">' +
-  '<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.38l2 2h8.62A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/>' +
+  '<path d="M6.5 3.5h11a1 1 0 0 1 1 1v16l-6.5-4.5-6.5 4.5v-16a1 1 0 0 1 1-1z"/>' +
   '</svg>';
 
-export function createCollectionsPlugin(options: CollectionsPluginOptions): CollectionsPluginDefinition {
+export function createCollectionsPlugin(options: CollectionsPluginOptions): ExplorerPlugin {
   const hasUrl = typeof options?.url === 'string' && options.url.trim() !== '';
   const isLocal = options?.storage === 'local';
-  if (hasUrl === isLocal) {
+  const hasAdapter = !!options?.adapter && typeof options.adapter === 'object';
+  if (Number(hasUrl) + Number(isLocal) + Number(hasAdapter) !== 1) {
     throw new TypeError(
-      "[vue-graphql-explorer-collections] createCollectionsPlugin needs exactly one of `url` or `storage: 'local'`.",
+      "[vue-graphql-explorer-collections] createCollectionsPlugin needs exactly one of `url`, `storage: 'local'` or `adapter`.",
     );
   }
-  return {
+
+  return defineExplorerPlugin({
     id: 'collections',
     title: 'Collections',
     icon,
     apiVersion: 1,
     panel: CollectionsPanel,
-    options: Object.freeze(hasUrl ? { url: options.url!.trim() } : { storage: 'local' as const }),
-  };
+    setup(api) {
+      if (hasUrl) {
+        // The server entry and its HTTP adapter come in 0.1.0 (COL-05). Throwing switches only this plugin off.
+        throw new Error("Server storage (`url`) is not available yet. Use `{ storage: 'local' }` for now.");
+      }
+      const adapter = hasAdapter ? options.adapter! : createLocalAdapter(api.storage);
+      const state = createCollectionsState(api, adapter);
+      void state.load();
+      api.ui.addHeaderItem(SaveButton);
+      api.ui.addCommand({ id: 'save', title: 'Save request', keys: 'Ctrl+S', run: () => void state.requestSave() });
+      return state.syncBadges();
+    },
+  });
 }

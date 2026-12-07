@@ -14,6 +14,7 @@ import) for [`vue-graphql-explorer`](../vue-graphql-explorer), Vue 2.7 and Vue 3
 ```bash
 npm run setup                     # root (Vue 3) + toolchain/vue2 (Vue 2.7 compiler)
 npm run lint && npm run typecheck && npm test && npm run test:vue2 && npm run build && npm run pack:check
+npm run playground                # demo server (:4100) + Vue 3 playground (playground:vue2 for Vue 2.7)
 ```
 
 ## Layout

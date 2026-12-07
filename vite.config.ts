@@ -57,7 +57,12 @@ export default defineConfig(({ mode }) => {
       sourcemap: false,
       cssCodeSplit: false,
       lib: { entry: src('index.ts'), formats: ['es'], fileName: () => 'index.js', cssFileName: 'style' },
-      rollupOptions: { external },
+      rollupOptions: {
+        external,
+        // Source imports `vue-graphql-explorer/plugin`; each build points at the explorer build of the same Vue, so a
+        // host that switched one package by hand cannot mix Vue 2 and Vue 3 code.
+        output: { paths: { 'vue-graphql-explorer/plugin': `vue-graphql-explorer/${target}/plugin` } },
+      },
     },
   };
 });
