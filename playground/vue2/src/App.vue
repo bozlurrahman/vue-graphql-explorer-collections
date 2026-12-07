@@ -5,6 +5,7 @@
       :headers="headers"
       storage-key="collections-playground"
       :default-query="defaultQuery"
+      url-editable
       :plugins="plugins"
     />
   </div>
