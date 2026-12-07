@@ -1,0 +1,55 @@
+// Data model shared by the browser entry, the server entry and every store (docs/PLAN.md, "Data model").
+// Types only: this file must stay free of runtime code, Vue and Node APIs. Published as
+// `vue-graphql-explorer-collections/types`.
+
+/** Unit of sharing and of permission checks. 1.0 has shared workspaces only (no per-user collections). */
+export interface Workspace {
+  id: string;
+  name: string;
+}
+
+export type NodeKind = 'collection' | 'folder' | 'request';
+
+/** What a saved request holds. Credential headers are removed before every save. */
+export interface SavedRequest {
+  query: string;
+  variables: string;
+  headers: string;
+  operationName: string | null;
+  description: string;
+}
+
+/**
+ * One entry of the tree. Collections sit at the top (`parentId: null`), folders and requests below.
+ * A move changes only `parentId` and `position`.
+ */
+export interface CollectionNode {
+  id: string;
+  workspaceId: string;
+  parentId: string | null;
+  kind: NodeKind;
+  name: string;
+  /** Order among siblings, ascending. */
+  position: number;
+  /** Increased by the store on every save; a save with an older version gets `409 Conflict`. */
+  version: number;
+  /** ISO 8601. */
+  updatedAt: string;
+  /** Only when `kind` is `'request'`. */
+  request?: SavedRequest;
+}
+
+export interface EnvironmentVariable {
+  key: string;
+  /** Empty on the server when `secret` is true: secret values stay in the browser. */
+  value: string;
+  secret: boolean;
+}
+
+export interface Environment {
+  id: string;
+  workspaceId: string;
+  name: string;
+  variables: EnvironmentVariable[];
+  version: number;
+}

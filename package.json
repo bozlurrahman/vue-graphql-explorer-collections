@@ -1,0 +1,112 @@
+{
+  "name": "vue-graphql-explorer-collections",
+  "version": "0.0.0",
+  "description": "Collections plugin for vue-graphql-explorer: saved requests, folders, environments, Postman and Insomnia import, optional shared database",
+  "license": "MIT",
+  "author": "Bozlur Rahman",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bozlurrahman/vue-graphql-explorer-collections.git"
+  },
+  "bugs": "https://github.com/bozlurrahman/vue-graphql-explorer-collections/issues",
+  "homepage": "https://github.com/bozlurrahman/vue-graphql-explorer-collections#readme",
+  "keywords": [
+    "vue",
+    "vue2",
+    "vue3",
+    "graphql",
+    "graphiql",
+    "vue-graphql-explorer",
+    "collections",
+    "postman",
+    "plugin"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "sideEffects": [
+    "*.css"
+  ],
+  "files": [
+    "dist",
+    "CHANGELOG.md",
+    "scripts/switch.mjs",
+    "scripts/postinstall.mjs"
+  ],
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./vue3": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/vue3/index.js"
+    },
+    "./vue2": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/vue2/index.js"
+    },
+    "./server": {
+      "types": "./dist/types/server/index.d.ts",
+      "import": "./dist/server/index.js"
+    },
+    "./types": {
+      "types": "./dist/types/shared/types.d.ts"
+    },
+    "./style.css": "./dist/style.css",
+    "./vue3/style.css": "./dist/vue3/style.css",
+    "./vue2/style.css": "./dist/vue2/style.css",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "vue-graphql-explorer-collections-switch": "./scripts/switch.mjs"
+  },
+  "scripts": {
+    "setup": "npm install && npm install --prefix toolchain/vue2",
+    "postinstall": "node ./scripts/postinstall.mjs",
+    "build": "npm run build:vue3 && npm run build:vue2 && npm run build:server && npm run build:types && node ./scripts/switch.mjs 3",
+    "build:vue3": "vite build --mode vue3",
+    "build:vue2": "vite build --mode vue2",
+    "build:server": "vite build --mode server",
+    "build:types": "vue-tsc -p tsconfig.build.json",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json",
+    "lint": "eslint .",
+    "format": "prettier --write --ignore-path .gitignore .",
+    "test": "vitest run",
+    "test:server": "vitest run test/server",
+    "test:vue2": "vitest run --config toolchain/vue2/vitest.config.mjs",
+    "pack:check": "node ./scripts/pack-check.mjs",
+    "prepublishOnly": "node ./scripts/prepublish-guard.mjs"
+  },
+  "peerDependencies": {
+    "vue": "^2.7.0 || ^3.3.0"
+  },
+  "dependencies": {
+    "vue-demi": "^0.14.10"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.0.0",
+    "@vitejs/plugin-vue": "^6.0.11",
+    "@vue/test-utils": "^2.6.0",
+    "eslint": "^10.15.0",
+    "eslint-plugin-vue": "^10.12.1",
+    "globals": "^17.14.0",
+    "happy-dom": "^21.0.4",
+    "prettier": "^3.8.3",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.73.0",
+    "vite": "^7.3.8",
+    "vitest": "~4.0.0",
+    "vue": "^3.5.34",
+    "vue-tsc": "^3.3.14"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}
