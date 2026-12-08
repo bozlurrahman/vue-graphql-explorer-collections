@@ -51,8 +51,11 @@ if (process.env.VITE_PROXY_TARGET) {
   children.push(spawn(process.execPath, [join(root, 'playground', 'server', 'index.mjs')], { stdio: 'inherit' }));
 }
 // Vite runs as a direct child, not through `npm run dev`: killing npm would leave Vite running.
+// --force rebuilds Vite's dependency cache on every start. The installed vue-graphql-explorer build can change
+// without a version bump (local builds), and a stale cache then serves old JS whose scoped style ids no longer
+// match the new style.css, which breaks the layout.
 const vite = join(app, 'node_modules', 'vite', 'bin', 'vite.js');
-children.push(spawn(process.execPath, [vite], { cwd: app, stdio: 'inherit' }));
+children.push(spawn(process.execPath, [vite, '--force'], { cwd: app, stdio: 'inherit' }));
 
 function stop(code) {
   for (const child of children) if (child.exitCode === null) child.kill();

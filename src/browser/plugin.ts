@@ -1,7 +1,7 @@
 // `createCollectionsPlugin`: the plugin a host passes in `<GraphqlExplorer :plugins>`.
 import { defineExplorerPlugin, type ExplorerPlugin } from 'vue-graphql-explorer/plugin';
 import CollectionsPanel from './components/CollectionsPanel.vue';
-import SaveButton from './components/SaveButton.vue';
+import SaveDialog from './components/SaveDialog.vue';
 import { createLocalAdapter } from './adapters/local';
 import type { CollectionsAdapter } from './adapters/types';
 import { createCollectionsState } from './state';
@@ -18,6 +18,13 @@ export type CollectionsPluginOptions =
 const icon =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">' +
   '<path d="M6.5 3.5h11a1 1 0 0 1 1 1v16l-6.5-4.5-6.5 4.5v-16a1 1 0 0 1 1-1z"/>' +
+  '</svg>';
+
+// Floppy disk, same stroke style as the explorer's toolbar icons.
+const saveIcon =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">' +
+  '<path d="M5 3.5h11.5L20.5 7.5v12a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z"/>' +
+  '<path d="M7.5 3.5v5h8v-5M7.5 20.5v-6.5h9v6.5"/>' +
   '</svg>';
 
 export function createCollectionsPlugin(options: CollectionsPluginOptions): ExplorerPlugin {
@@ -44,7 +51,15 @@ export function createCollectionsPlugin(options: CollectionsPluginOptions): Expl
       const adapter = hasAdapter ? options.adapter! : createLocalAdapter(api.storage);
       const state = createCollectionsState(api, adapter);
       void state.load();
-      api.ui.addHeaderItem(SaveButton);
+      api.ui.addHeaderItem(SaveDialog);
+      // Save button after the Execute button, while the Collections panel is open. Ctrl+S works always.
+      api.ui.addToolbarItem({
+        id: 'save',
+        title: 'Save request (Ctrl+S)',
+        icon: saveIcon,
+        run: () => void state.requestSave(),
+        visible: () => api.ui.visiblePanel === 'collections',
+      });
       api.ui.addCommand({ id: 'save', title: 'Save request', keys: 'Ctrl+S', run: () => void state.requestSave() });
       return state.syncBadges();
     },

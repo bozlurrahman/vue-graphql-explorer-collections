@@ -119,7 +119,6 @@ async function openPanel(w: Wrapper) {
 describe(`collections plugin on Vue ${vueMajor}`, () => {
   it('saves a tab as a new request with Ctrl+S, without credential headers', async () => {
     const w = await mountExplorer();
-    expect(w.find('.gx-save-button').exists()).toBe(true);
 
     await type(headerEditor(w), '{"Authorization": "Bearer secret", "X-Tenant": "a"}');
     await pressCtrlS(w);
@@ -144,6 +143,29 @@ describe(`collections plugin on Vue ${vueMajor}`, () => {
 
     await openPanel(w);
     expect(treeLabels(w)).toEqual(['My collection', 'Books']);
+  });
+
+  it('shows the Save button after the Execute button while the panel is open', async () => {
+    const w = await mountExplorer();
+    const save = () => w.find('.graphiql-toolbar button[aria-label="Save request (Ctrl+S)"]');
+    expect(save().exists()).toBe(false);
+
+    await openPanel(w);
+    expect(save().exists()).toBe(true);
+    const labels = Array.from(w.find('.graphiql-toolbar').element.querySelectorAll('button')).map(
+      b => b.getAttribute('aria-label') ?? b.className,
+    );
+    expect(labels.indexOf('Save request (Ctrl+S)')).toBe(labels.findIndex(x => /execute-btn/.test(x)) + 1);
+
+    await save().trigger('click');
+    await settle();
+    expect(dialog('Save request')).not.toBeNull();
+    clickButton(dialog('Save request')!, 'Cancel');
+    await settle();
+
+    await w.find('button[aria-label="Collections"]').trigger('click'); // close the panel
+    await settle();
+    expect(save().exists()).toBe(false);
   });
 
   it('marks unsaved changes and saves them in place', async () => {
@@ -268,6 +290,6 @@ describe(`collections plugin on Vue ${vueMajor}`, () => {
     await w.find('button[aria-label="Collections"]').trigger('click');
     await settle();
     expect(w.find('.graphiql-plugin-error').text()).toContain('Server storage');
-    expect(w.find('.gx-save-button').exists()).toBe(false);
+    expect(w.find('.graphiql-toolbar button[aria-label="Save request (Ctrl+S)"]').exists()).toBe(false);
   });
 });

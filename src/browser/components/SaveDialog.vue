@@ -1,8 +1,9 @@
-<!-- Session header item: "Save" button (same as Ctrl+S) and the dialog that saves a tab as a new request. -->
+<!-- The dialog that saves a tab as a new request. Mounted as a header item (always rendered, shows nothing until it
+     opens) so Ctrl+S works while the Collections panel is closed. The Save button itself is a toolbar item. -->
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue-demi';
+import { ref, watch } from 'vue-demi';
 import { ExplorerDialog, type ExplorerPluginApi } from 'vue-graphql-explorer/plugin';
-import { stateFor, tabMeta } from '../state';
+import { stateFor } from '../state';
 
 interface Props {
   api: ExplorerPluginApi;
@@ -10,7 +11,7 @@ interface Props {
 const props = defineProps<Props>();
 
 const state = stateFor(props.api);
-const { saveDialog, containers, byId } = state;
+const { saveDialog, containers } = state;
 
 const NEW = '__new__';
 const tokenExample = '{{token}}';
@@ -18,12 +19,6 @@ const name = ref('');
 const target = ref('');
 const newCollection = ref('My collection');
 const saving = ref(false);
-
-const savedName = computed(() => {
-  const meta = tabMeta(props.api.tabs.active);
-  return meta ? (byId.value.get(meta.nodeId)?.name ?? null) : null;
-});
-const label = computed(() => (savedName.value ? `Save "${savedName.value}" (Ctrl+S)` : 'Save request (Ctrl+S)'));
 
 watch(
   () => saveDialog.open,
@@ -56,9 +51,6 @@ const indent = (depth: number) => '  '.repeat(depth);
 
 <template>
   <div class="gx-save">
-    <button type="button" class="gx-save-button" :title="label" :aria-label="label" @click="state.requestSave()">
-      Save
-    </button>
     <ExplorerDialog :open="saveDialog.open" title="Save request" @close="close">
       <label class="gx-field">
         <span>Name</span>
@@ -87,20 +79,3 @@ const indent = (depth: number) => '  '.repeat(depth);
     </ExplorerDialog>
   </div>
 </template>
-
-<style scoped>
-.gx-save-button {
-  background: hsla(var(--color-neutral), var(--alpha-background-light));
-  border: none;
-  border-radius: var(--border-radius-4);
-  color: hsl(var(--color-neutral));
-  cursor: pointer;
-  font: inherit;
-  font-size: var(--font-size-hint);
-  padding: var(--px-4) var(--px-12);
-}
-
-.gx-save-button:hover {
-  background: hsla(var(--color-neutral), var(--alpha-background-medium));
-}
-</style>
