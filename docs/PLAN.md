@@ -268,8 +268,22 @@ Parsed in the browser, saved through the adapter (`/import` on the server for on
   - Open before `0.1.0`: core `0.3.0-beta.2` (`ui.addToolbarItem`, `ui.visiblePanel`) is tagged but not on npm
     (`next` is still beta.1), so the peer range must move to `^0.3.0-beta.2` once it is published; then the CI
     publish of `0.1.0` (owner's go).
-- [ ] **COL-06 More databases.** PostgreSQL and MySQL/MariaDB (Knex) and MongoDB stores. CI runs the contract suite
+- [x] **COL-06 More databases.** Done 2026-12-08. PostgreSQL and MySQL/MariaDB (Knex) and MongoDB stores. CI runs the contract suite
   against service containers (postgres, mariadb, mongo).
+  - Done: `src/server/stores/sql.ts` (Knex, `pg` or `mysql2`; same `gx_` tables as SQLite, JSON as text, MEDIUMTEXT
+    on MySQL for 256 KiB queries; each migration step records its version, since MySQL commits DDL at once; remove
+    reads the subtree and deletes in one transaction with the version in the `DELETE`). `src/server/stores/mongo.ts`
+    (documents with `_id` = id, version in the update filter, indexes on open, schema record `_id: 'schema'`, the
+    first workspace only by the server that inserted that record). `src/server/stores/rows.ts` (SQL row mapping
+    shared with SQLite), `subtreeIds` and `loadDriver` (missing driver names the package) in `store.ts`. UUID v7 ids
+    are now increasing within one process. `createStore`: `postgres:`/`postgresql:`, `mysql:`/`mariadb:`,
+    `mongodb:`/`mongodb+srv:`. Optional peers `knex`, `pg`, `mysql2`, `mongodb`; the server build keeps them out.
+    `test/server/databases.test.ts` runs the contract suite plus reopen and 200 KiB request tests on each database
+    whose `GX_TEST_*_URL` is set (skipped otherwise); CI job `databases` with postgres 16, mariadb 11, mongo 7.
+    Demo server takes any of these URLs in `GX_DATABASE_URL`.
+  - Checked: lint, typecheck, 49 tests on Vue 3 (database suites skipped) and 13 on Vue 2.7; `npm run test:server`
+    with PostgreSQL 16, MariaDB 11.8 and MongoDB 7 in Docker: 39 tests; build (drivers stay external); pack check;
+    demo server on PostgreSQL and MongoDB. Not checked: MySQL 8 itself (CI uses MariaDB), the CI job on GitHub.
 - [ ] **COL-07 Import and export.** Postman v2.1, Insomnia v4, own JSON format; skip summary.
 - [ ] **COL-08 Drag and drop** in the tree (move and reorder), in 1.0 (owner, 2026-12-07). Pointer events, not the
   HTML5 drag API alone, so it works the same in Vue 2.7 and Vue 3 and can be tested; keyboard move stays (menu).
@@ -345,7 +359,7 @@ Then update the status table below.
 | COL-03 | Local adapter, panel, save and open | done 2026-12-07 |
 | COL-04 | Environments | done 2026-12-07 (`043d5e6`) |
 | COL-05 | Server entry, SQLite, HTTP adapter; release 0.1.0 | built 2026-12-08; release 0.1.0 waits for core 0.3.0-beta.2 on npm |
-| COL-06 | PostgreSQL, MySQL/MariaDB, MongoDB stores         | planned 2026-12-07                                         |
+| COL-06 | PostgreSQL, MySQL/MariaDB, MongoDB stores         | done 2026-12-08                                            |
 | COL-07 | Postman and Insomnia import; export               | planned 2026-12-07                                         |
 | COL-08 | Drag and drop                                     | planned 2026-12-07; in 1.0                                 |
 | COL-09 | intelli-app-operations integration                | planned 2026-12-07; tracked there                          |

@@ -64,3 +64,48 @@ jobs:
       - name: Package contents
         if: matrix.vue == '3'
         run: npm run pack:check
+
+  databases:
+    name: Stores on PostgreSQL, MariaDB, MongoDB
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: gx
+          POSTGRES_DB: gx
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_ROOT_PASSWORD: gx
+          MARIADB_DATABASE: gx
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized" --health-interval 5s --health-timeout 5s
+          --health-retries 20
+      mongo:
+        image: mongo:7
+        ports: ['27017:27017']
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 })'" --health-interval 5s
+          --health-timeout 5s --health-retries 20
+    env:
+      GX_TEST_POSTGRES_URL: postgres://postgres:gx@localhost:5432/gx
+      GX_TEST_MYSQL_URL: mysql://root:gx@localhost:3306/gx
+      GX_TEST_MONGODB_URL: mongodb://localhost:27017/gx_test
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Server tests and the store contract suite on every database
+        run: npm run test:server

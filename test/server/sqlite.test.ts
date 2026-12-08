@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createStore } from '../../src/server/index';
+import { loadDriver } from '../../src/server/store';
 import { storeContract } from './store-contract';
 
 storeContract('sqlite', () => createStore('sqlite::memory:'));
@@ -36,10 +37,17 @@ describe('sqlite store', () => {
     await expect(createStore(`sqlite:${file}`)).rejects.toThrow(/version 99.*downgrades are not supported/);
   });
 
-  it('names only the scheme for unknown or later database URLs', async () => {
-    await expect(createStore('postgres://user:pw@host/db')).rejects.toThrow(/postgres: store is not available yet/);
+  it('names only the scheme for an unknown database URL', async () => {
     const err = (await createStore('oracle://user:hunter2@host').catch(e => e)) as Error;
     expect(err.message).toMatch(/Unknown database URL scheme "oracle"/);
     expect(err.message).not.toContain('hunter2');
+  });
+});
+
+describe('optional drivers', () => {
+  it('names the package to install when a driver is missing', async () => {
+    await expect(loadDriver('gx-no-such-driver', 'The test store')).rejects.toThrow(
+      'The test store needs the package `gx-no-such-driver`: npm install gx-no-such-driver',
+    );
   });
 });

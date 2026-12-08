@@ -26,7 +26,11 @@ maxBodyBytes })` (JSON REST for workspaces, nodes and environments; `authorize` 
 - Server storage in the browser: `createCollectionsPlugin({ url })` (HTTP adapter, sends the explorer's `headers`)
   and `createHttpAdapter`. A save over someone else's newer change asks: overwrite, load the saved version, or, when
   the request was deleted, save it as new.
-- Demo server: the collections handler at `/collections`; the playgrounds use it.
+- PostgreSQL (`postgres:`, `knex` + `pg`), MySQL/MariaDB (`mysql:` or `mariadb:`, `knex` + `mysql2`) and MongoDB
+  (`mongodb:`, `mongodb`) stores for `createStore(url)`, all optional peer dependencies. A missing driver names the
+  package to install.
+- Demo server: the collections handler at `/collections`; the playgrounds use it. `GX_DATABASE_URL` picks the
+  database.
 - Environments: the Environment section of the Collections panel and an editor dialog (name, variables, secret
   flag). `{{name}}` in the variables and headers editors is replaced with the active environment's value before the
   request is sent; the query text is not touched. A name the environment does not define, a secret with no value in this browser, or a

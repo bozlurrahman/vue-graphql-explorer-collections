@@ -8,4 +8,6 @@ export {
 } from './handler';
 export { createStore, DEFAULT_DATABASE_URL } from './create-store';
 export { createSqliteStore } from './stores/sqlite';
+export { createSqlStore, type SqlClient } from './stores/sql';
+export { createMongoStore } from './stores/mongo';
 export { StoreConflictError, type CollectionStore } from './store';

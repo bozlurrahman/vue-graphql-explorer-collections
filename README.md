@@ -11,7 +11,8 @@ and Vue 3:
 
 > **Status: in development, not published yet.** Works with `vue-graphql-explorer` 0.3.0-beta.2: collections,
 > folders, save with Ctrl+S, unsaved-changes dot, environments with `{{name}}` placeholders, post-response rules, and
-> shared storage through the server part on SQLite. Other databases and import come next; the work plan is in
+> shared storage through the server part on SQLite, PostgreSQL, MySQL/MariaDB or MongoDB. Import comes next; the
+> work plan is in
 > [`docs/PLAN.md`](docs/PLAN.md).
 
 ## Usage
@@ -42,7 +43,17 @@ app.use(
   or `'write'`; `workspaceId` is `null` only when a workspace is created. Return `false` to answer 403. The plugin
   sends the explorer's `headers` prop with every call, so the host's own auth works.
 - Plain `node:http`: pass `basePath: '/explorer-collections'` and call the handler for that path.
-- Tables start with `gx_` and are created on start. A database written by a newer version refuses to open.
+- Database URLs for `createStore` (install only the driver you use):
+
+  | URL                                                                       | Install          |
+  | ------------------------------------------------------------------------- | ---------------- |
+  | `sqlite:./graphql-explorer.db` (default), `sqlite::memory:`               | `better-sqlite3` |
+  | `postgres://user:password@host:5432/db`                                   | `knex pg`        |
+  | `mysql://user:password@host:3306/db` (MySQL 8, MariaDB 10.5+; `mariadb:`) | `knex mysql2`    |
+  | `mongodb://host:27017/db`, `mongodb+srv://…` (database from the path)     | `mongodb`        |
+
+- Tables (or MongoDB collections) start with `gx_` and are created on start. A database written by a newer version
+  refuses to open.
 - Writes must be `application/json`, so a cross-site form cannot post to the API. Bodies up to 1 MiB
   (`maxBodyBytes`).
 - Two people saving the same request: the second gets a dialog to overwrite or load the saved version.
