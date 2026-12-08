@@ -284,7 +284,28 @@ Parsed in the browser, saved through the adapter (`/import` on the server for on
   - Checked: lint, typecheck, 49 tests on Vue 3 (database suites skipped) and 13 on Vue 2.7; `npm run test:server`
     with PostgreSQL 16, MariaDB 11.8 and MongoDB 7 in Docker: 39 tests; build (drivers stay external); pack check;
     demo server on PostgreSQL and MongoDB. Not checked: MySQL 8 itself (CI uses MariaDB), the CI job on GitHub.
-- [ ] **COL-07 Import and export.** Postman v2.1, Insomnia v4, own JSON format; skip summary.
+- [x] **COL-07 Import and export.** Done 2026-12-08. Postman v2.1, Insomnia v4, own JSON format; skip summary.
+  - Done: `src/shared/import/` (no DOM): `parseImport(text)` detects the format and returns one `ImportResult`
+    (collections as `PortableNode` trees, environments, skipped request paths, notes with names and counts only).
+    Postman v2.1/v2.0 (`graphql` body or JSON body with `query`; headers; Bearer and API-key auth, inherited, as
+    headers; collection variables as an environment; `test` scripts made only of `pm.*.set(name,
+    pm.response.json().path)` become rules, other scripts counted) and Postman environment files. Insomnia v4
+    (workspaces, request groups by `metaSortKey`, `{{ _.x }}` to `{{x}}`, template tags counted, base plus sub
+    environments, nested values as dotted names; an Insomnia v5 YAML file gets a message). Own format
+    `{ format: 'vue-graphql-explorer-collections', version: 1, exportedAt, collections, environments }`, read back
+    with the same checks; a newer `version` is refused. All importers: literal credential headers left out,
+    credential-like variable names and Postman secrets made secret, size limits (`src/shared/limits.ts`, now shared
+    with the server), at most 5000 items and 20 folder levels. `src/shared/export.ts`: `buildExport` (no ids,
+    secret values blank, credential headers stripped), `exportFileName`, `createTrees` (depth first; removes the
+    created collections when one create fails). Optional adapter method `importNodes`; the HTTP adapter sends one
+    `POST /import` per collection (stays below the body limit); the handler checks the whole tree first
+    (`check.portableTrees`). Panel: Import button (file or pasted text, preview, Import) and Export all in the API
+    header, Export in a collection's menu; imported environments get a free name (`Shop variables 2`).
+  - Checked: lint, typecheck, 68 tests on Vue 3 (15 import/export unit tests, `/import` handler test, 3 component
+    tests: Postman import with secret in this browser only, export download without secrets and import of it again,
+    unknown file, import through the server) and 16 on Vue 2.7; `test:server` 19 (database suites skipped); build;
+    pack check; both playgrounds in headless Chrome against the demo server (file input, preview, import, server
+    data without the secret, Export all download without secret or cookie): no console warnings.
 - [ ] **COL-08 Drag and drop** in the tree (move and reorder), in 1.0 (owner, 2026-12-07). Pointer events, not the
   HTML5 drag API alone, so it works the same in Vue 2.7 and Vue 3 and can be tested; keyboard move stays (menu).
 - [ ] **COL-09 intelli-app-operations.** Mount the handler in the Nest server (MariaDB via `mysql:`), admin-only
@@ -359,8 +380,8 @@ Then update the status table below.
 | COL-03 | Local adapter, panel, save and open | done 2026-12-07 |
 | COL-04 | Environments | done 2026-12-07 (`043d5e6`) |
 | COL-05 | Server entry, SQLite, HTTP adapter; release 0.1.0 | built 2026-12-08; release 0.1.0 waits for core 0.3.0-beta.2 on npm |
-| COL-06 | PostgreSQL, MySQL/MariaDB, MongoDB stores         | done 2026-12-08                                            |
-| COL-07 | Postman and Insomnia import; export               | planned 2026-12-07                                         |
+| COL-06 | PostgreSQL, MySQL/MariaDB, MongoDB stores         | done 2026-12-08 (`462dd6a`)                                |
+| COL-07 | Postman and Insomnia import; export               | done 2026-12-08                                            |
 | COL-08 | Drag and drop                                     | planned 2026-12-07; in 1.0                                 |
 | COL-09 | intelli-app-operations integration                | planned 2026-12-07; tracked there                          |
 | COL-10 | Docs                                              | planned 2026-12-07                                         |

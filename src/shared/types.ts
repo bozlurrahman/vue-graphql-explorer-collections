@@ -99,3 +99,32 @@ export interface EnvironmentChanges {
   /** Replaces the whole list. Secret variables come with an empty value. */
   variables?: EnvironmentVariable[];
 }
+
+// Import and export (COL-07). A tree without ids, versions or workspace, so it moves between workspaces, adapters
+// and databases.
+
+/** A collection, folder or request with everything below it. */
+export interface PortableNode {
+  kind: NodeKind;
+  name: string;
+  /** Only when `kind` is `'request'`. */
+  request?: SavedRequest;
+  /** Only when `kind` is not `'request'`. In order. */
+  children?: PortableNode[];
+}
+
+export interface PortableEnvironment {
+  name: string;
+  /** In an export file, secret variables have an empty value. */
+  variables: EnvironmentVariable[];
+}
+
+/** This package's own export file (`*.collections.json`). Versioned: `version` grows only on a breaking change. */
+export interface CollectionsExport {
+  format: 'vue-graphql-explorer-collections';
+  version: 1;
+  /** ISO 8601. */
+  exportedAt: string;
+  collections: PortableNode[];
+  environments: PortableEnvironment[];
+}

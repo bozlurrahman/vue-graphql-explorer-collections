@@ -11,6 +11,7 @@ import {
 } from 'vue-graphql-explorer/plugin';
 import { stateFor } from '../state';
 import EnvironmentSection from './EnvironmentSection.vue';
+import ImportDialog from './ImportDialog.vue';
 
 interface Props {
   api: ExplorerPluginApi;
@@ -113,6 +114,36 @@ async function duplicateItem(id: string) {
   await state.duplicate(id);
 }
 
+// ── Import and export (COL-07) ───────────────────────────────────────────────
+const importOpen = ref(false);
+const environmentList = state.environments.list;
+
+/** Saves an export file through a download link. */
+function download(fileName: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+function exportAll() {
+  const file = state.exportFile();
+  download(file.fileName, file.text);
+  props.api.ui.notify(`Exported to ${file.fileName}. Secret values and credential headers are not in the file.`);
+}
+
+function exportCollection(id: string) {
+  closeMenu();
+  const file = state.exportFile(id);
+  download(file.fileName, file.text);
+  props.api.ui.notify(`Exported to ${file.fileName}. Credential headers are not in the file.`);
+}
+
 const indent = (depth: number) => '  '.repeat(depth);
 </script>
 
@@ -121,15 +152,41 @@ const indent = (depth: number) => '  '.repeat(depth);
     <section class="gx-api" aria-label="API">
       <header class="gx-collections-header">
         <strong>API</strong>
-        <UnStyledButton
-          type="button"
-          class="gx-icon-button"
-          title="New collection"
-          aria-label="New collection"
-          @click="openNewCollection"
-        >
-          <PlusIcon aria-hidden="true" />
-        </UnStyledButton>
+        <span class="gx-header-actions">
+          <UnStyledButton
+            type="button"
+            class="gx-icon-button"
+            title="Import (Postman, Insomnia, collections export)"
+            aria-label="Import"
+            @click="importOpen = true"
+          >
+            <!-- Arrow into a tray; same stroke style as the plugin's other icons. -->
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+              <path d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5M4 15.5v4h16v-4" />
+            </svg>
+          </UnStyledButton>
+          <UnStyledButton
+            v-if="nodes.length || environmentList.length"
+            type="button"
+            class="gx-icon-button"
+            title="Export all collections and environments"
+            aria-label="Export all"
+            @click="exportAll"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+              <path d="M12 14.5v-11M7.5 8 12 3.5 16.5 8M4 15.5v4h16v-4" />
+            </svg>
+          </UnStyledButton>
+          <UnStyledButton
+            type="button"
+            class="gx-icon-button"
+            title="New collection"
+            aria-label="New collection"
+            @click="openNewCollection"
+          >
+            <PlusIcon aria-hidden="true" />
+          </UnStyledButton>
+        </span>
       </header>
 
       <div class="gx-collections-body">
@@ -145,7 +202,8 @@ const indent = (depth: number) => '  '.repeat(depth);
         <p v-if="error" class="gx-error" role="alert">{{ error }}</p>
         <p v-if="loading && !nodes.length" class="gx-empty">Loading…</p>
         <p v-else-if="!nodes.length" class="gx-empty">
-          No collections yet. Press Ctrl+S in a tab to save its request, or create a collection with +.
+          No collections yet. Press Ctrl+S in a tab to save its request, create a collection with +, or import a Postman
+          or Insomnia file.
         </p>
         <p v-else-if="!tree.length" class="gx-empty">Nothing matches.</p>
         <ExplorerTree
@@ -175,6 +233,8 @@ const indent = (depth: number) => '  '.repeat(depth);
 
     <EnvironmentSection :api="api" />
 
+    <ImportDialog :api="api" :open="importOpen" @close="importOpen = false" />
+
     <ul
       v-if="menu && menuNode"
       class="gx-menu"
@@ -193,6 +253,9 @@ const indent = (depth: number) => '  '.repeat(depth);
       </li>
       <li v-if="menuNode.kind !== 'collection'" role="none">
         <button type="button" role="menuitem" @click="openMove(menuNode.id)">Move to…</button>
+      </li>
+      <li v-if="menuNode.kind === 'collection'" role="none">
+        <button type="button" role="menuitem" @click="exportCollection(menuNode.id)">Export</button>
       </li>
       <li role="none">
         <button type="button" role="menuitem" class="gx-danger" @click="openDelete(menuNode.id)">Delete</button>
@@ -282,6 +345,11 @@ const indent = (depth: number) => '  '.repeat(depth);
 .gx-icon-button:hover {
   background: hsla(var(--color-neutral), var(--alpha-background-medium));
   color: hsl(var(--color-neutral));
+}
+
+.gx-header-actions {
+  display: inline-flex;
+  gap: var(--px-4);
 }
 
 .gx-icon-button :deep(svg) {

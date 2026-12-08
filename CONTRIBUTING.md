@@ -67,10 +67,10 @@ Also check:
 - [ ] Store changes: run the contract suite on every database. CI does it with service containers; locally, with
       empty databases you can drop tables in (Docker, for example):
       `bash
-    GX_TEST_POSTGRES_URL=postgres://postgres:gx@localhost:5432/gx \
-    GX_TEST_MYSQL_URL=mysql://root:gx@localhost:3306/gx \
-    GX_TEST_MONGODB_URL=mongodb://localhost:27017/gx_test npm run test:server
-    `
+  GX_TEST_POSTGRES_URL=postgres://postgres:gx@localhost:5432/gx \
+  GX_TEST_MYSQL_URL=mysql://root:gx@localhost:3306/gx \
+  GX_TEST_MONGODB_URL=mongodb://localhost:27017/gx_test npm run test:server
+  `
       Each test drops the `gx_` tables or collections first, so never point these at a database with real data.
 - [ ] New behaviour has tests. Component tests in `test/component/` run on Vue 3 and Vue 2.7; use only the wrapper
       methods both Test Utils versions share (`test/component/types.ts`). Store changes pass the contract suite on

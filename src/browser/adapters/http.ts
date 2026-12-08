@@ -57,6 +57,14 @@ export function createHttpAdapter(options: HttpAdapterOptions): CollectionsAdapt
     removeNode: async (id, version) => {
       await call('DELETE', `/nodes/${q(id)}?version=${version}`);
     },
+    // One call per collection, so a large import stays below the server's body limit.
+    importNodes: async (workspaceId, collections) => {
+      const created: CollectionNode[] = [];
+      for (const collection of collections) {
+        created.push(...(await call<CollectionNode[]>('POST', '/import', { workspaceId, collections: [collection] })));
+      }
+      return created;
+    },
     listEnvironments: workspaceId => call<Environment[]>('GET', `/environments?workspaceId=${q(workspaceId)}`),
     createEnvironment: input => call<Environment>('POST', '/environments', input),
     updateEnvironment: (id, version, changes) =>

@@ -11,9 +11,11 @@
 //   POST   /environments         { workspaceId, name, variables }
 //   PATCH  /environments/:id     { version, name?, variables? }
 //   DELETE /environments/:id?version=
+//   POST   /import               { workspaceId, collections: PortableNode[] }   creates whole trees, answers the nodes
 //
 // A stale `version` (or an item deleted meanwhile) answers 409 with `{ error, current }`.
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { createTrees } from '../shared/export';
 import type { CollectionNode } from '../shared/types';
 import { StoreConflictError, type CollectionStore } from './store';
 import * as check from './validate';
@@ -199,6 +201,21 @@ export function createCollectionsHandler(options: CollectionsHandlerOptions): Co
         return (send(res, 204, null), true);
       }
       return false;
+    }
+
+    if (resource === 'import' && itemId === undefined && method === 'POST') {
+      const body = check.object(await readBody(req, maxBodyBytes));
+      const workspaceId = check.id(body.workspaceId, 'workspaceId');
+      const collections = check.portableTrees(body.collections);
+      await allow(req, 'write', workspaceId);
+      await workspaceOf(store, workspaceId);
+      const created = await createTrees(
+        workspaceId,
+        collections,
+        input => store.createNode(input),
+        (id, v) => store.removeNode(id, v),
+      );
+      return (send(res, 201, created), true);
     }
 
     if (resource === 'environments') {

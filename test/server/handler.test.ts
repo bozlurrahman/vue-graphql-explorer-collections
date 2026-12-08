@@ -1,7 +1,12 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createCollectionsHandler, createStore, type CollectionStore } from '../../src/server/index';
+import {
+  createCollectionsHandler,
+  createStore,
+  type CollectionNode,
+  type CollectionStore,
+} from '../../src/server/index';
 
 let server: Server | undefined;
 let store: CollectionStore;
@@ -209,5 +214,48 @@ describe('createCollectionsHandler', () => {
     await start({ store: broken });
     const res = await call('GET', '/workspaces');
     expect(res).toMatchObject({ status: 500, body: { error: 'The collections server failed.' } });
+  });
+
+  it('imports whole trees in one call, checked before anything is stored', async () => {
+    await start();
+    const tree = {
+      name: 'Shop',
+      children: [
+        {
+          kind: 'folder',
+          name: 'F',
+          children: [{ kind: 'request', name: 'R', request: { query: '{ a }', headers: '{"Cookie": "a"}' } }],
+        },
+        { kind: 'request', name: 'Top', request: { query: '{ b }' } },
+      ],
+    };
+    const ok = await call('POST', '/import', { workspaceId: wid, collections: [tree] });
+    expect(ok.status).toBe(201);
+    expect(ok.body.map((n: CollectionNode) => [n.kind, n.name])).toEqual([
+      ['collection', 'Shop'],
+      ['folder', 'F'],
+      ['request', 'R'],
+      ['request', 'Top'],
+    ]);
+    expect(ok.body[2].request.headers).toBe(''); // credential header removed by the server
+    expect(ok.body[2].parentId).toBe(ok.body[1].id);
+
+    // A bad item anywhere: nothing is stored.
+    const bad = await call('POST', '/import', {
+      workspaceId: wid,
+      collections: [{ name: 'X', children: [{ kind: 'request', name: 'R', children: [], request: { query: 1 } }] }],
+    });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error).toContain('request.query');
+    const nested = await call('POST', '/import', {
+      workspaceId: wid,
+      collections: [{ name: 'X', children: [{ kind: 'collection', name: 'Inner' }] }],
+    });
+    expect(nested.status).toBe(400);
+    expect((await store.listNodes(wid)).map(n => n.name)).toEqual(['Shop', 'F', 'R', 'Top']);
+
+    server?.close();
+    await start({ authorize: (_req, action) => action === 'read' });
+    expect((await call('POST', '/import', { workspaceId: wid, collections: [tree] })).status).toBe(403);
   });
 });

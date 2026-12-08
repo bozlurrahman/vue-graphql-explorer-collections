@@ -1,11 +1,13 @@
 // Input checks for the handler. Every value that reaches a store went through one of these functions, so stores
 // can trust shapes and sizes. Errors carry a message for the client; they never echo values back.
 import { headersForStorage } from '../shared/credentials';
+import { LIMITS, VARIABLE_NAME } from '../shared/limits';
 import type {
   EnvironmentChanges,
   EnvironmentVariable,
   NodeChanges,
   NodeKind,
+  PortableNode,
   ResponseCapture,
   SavedRequest,
 } from '../shared/types';
@@ -19,20 +21,8 @@ export class InputError extends Error {
   }
 }
 
-export const LIMITS = {
-  name: 200,
-  query: 256 * 1024,
-  variables: 64 * 1024,
-  headers: 16 * 1024,
-  description: 16 * 1024,
-  captures: 50,
-  path: 500,
-  environmentVariables: 500,
-  value: 64 * 1024,
-};
+export { LIMITS };
 
-/** Names a placeholder can use (`{{name}}`). */
-const VARIABLE_NAME = /^[A-Za-z0-9_.-]{1,100}$/;
 const KINDS: NodeKind[] = ['collection', 'folder', 'request'];
 
 type Json = Record<string, unknown>;
@@ -170,4 +160,29 @@ export function environmentChanges(body: unknown): EnvironmentChanges {
   if (b.name !== undefined) changes.name = name(b.name);
   if (b.variables !== undefined) changes.variables = variables(b.variables);
   return changes;
+}
+
+/** Collections to import (`POST /import`): the whole tree is checked before anything is stored. */
+export function portableTrees(value: unknown): PortableNode[] {
+  if (!Array.isArray(value)) throw new InputError('`collections` must be a list.');
+  let count = 0;
+  const walk = (item: unknown, at: string, depth: number, top: boolean): PortableNode => {
+    if (++count > LIMITS.importNodes) {
+      throw new InputError(`An import holds at most ${LIMITS.importNodes} items.`, 413);
+    }
+    const b = object(item, `\`${at}\``);
+    const k = top ? 'collection' : kind(b.kind);
+    if (!top && k === 'collection') throw new InputError(`\`${at}\`: a collection sits at the top only.`);
+    const n = name(b.name, `${at}.name`);
+    if (k === 'request') return { kind: k, name: n, request: request(b.request ?? {}) };
+    if (depth > LIMITS.importDepth) throw new InputError(`Folders go at most ${LIMITS.importDepth} levels deep.`);
+    if (b.children !== undefined && !Array.isArray(b.children)) {
+      throw new InputError(`\`${at}.children\` must be a list.`);
+    }
+    const children = ((b.children as unknown[] | undefined) ?? []).map((c, i) =>
+      walk(c, `${at}.children[${i}]`, depth + 1, false),
+    );
+    return { kind: k, name: n, children };
+  };
+  return value.map((item, i) => walk(item, `collections[${i}]`, 0, true));
 }

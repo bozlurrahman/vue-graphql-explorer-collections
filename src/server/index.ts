@@ -11,3 +11,6 @@ export { createSqliteStore } from './stores/sqlite';
 export { createSqlStore, type SqlClient } from './stores/sql';
 export { createMongoStore } from './stores/mongo';
 export { StoreConflictError, type CollectionStore } from './store';
+// Import and export (COL-07), for scripts that seed or back up a database.
+export { parseImport, ImportError, countRequests, type ImportFormat, type ImportResult } from '../shared/import';
+export { buildExport, createTrees, exportFileName } from '../shared/export';

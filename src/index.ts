@@ -12,3 +12,6 @@ export type {
   NodeChanges,
 } from './browser/adapters/types';
 export type * from './shared/types';
+// Import and export (COL-07): the panel uses these; a host or a script can too.
+export { parseImport, ImportError, countRequests, type ImportFormat, type ImportResult } from './shared/import';
+export { buildExport, exportFileName } from './shared/export';

@@ -5,15 +5,14 @@ and Vue 3:
 
 - save requests (query, variables, headers, operation name) in collections and folders
 - environments (`dev`, `staging`, `prod`) with `{{name}}` placeholders
-- import Postman v2.1 and Insomnia v4 exports, export to JSON
+- import Postman (v2.1, v2.0, environments) and Insomnia v4 exports, export to JSON
 - optional Node server part, so a team shares one set of collections in SQLite (default), PostgreSQL,
   MySQL/MariaDB or MongoDB
 
 > **Status: in development, not published yet.** Works with `vue-graphql-explorer` 0.3.0-beta.2: collections,
 > folders, save with Ctrl+S, unsaved-changes dot, environments with `{{name}}` placeholders, post-response rules, and
-> shared storage through the server part on SQLite, PostgreSQL, MySQL/MariaDB or MongoDB. Import comes next; the
-> work plan is in
-> [`docs/PLAN.md`](docs/PLAN.md).
+> shared storage through the server part on SQLite, PostgreSQL, MySQL/MariaDB or MongoDB, import and export. Drag
+> and drop comes next; the work plan is in [`docs/PLAN.md`](docs/PLAN.md).
 
 ## Usage
 
@@ -60,6 +59,29 @@ app.use(
 
 Credential headers are never saved (the server removes them too), and environment values marked secret never leave
 the browser: the server stores the name with an empty value.
+
+## Import and export
+
+The import button in the API section reads a file (or pasted text) and shows what it holds before anything is saved.
+Imported collections are added; nothing is replaced or merged.
+
+- **Postman** collection v2.1 or v2.0: folders, requests with a GraphQL body or a JSON body with `query`, headers,
+  Bearer and API-key auth (also inherited from folders and the collection) as headers, collection variables as an
+  environment. A post-response (`test`) script that only stores response values
+  (`pm.environment.set('token', pm.response.json().data.login.token)`) becomes a post-response rule; other scripts
+  are not imported and are counted. Postman environment files become environments.
+- **Insomnia** v4 export (JSON; Insomnia 8+: export as "Insomnia v4"): workspaces become collections, request
+  groups folders; `{{ _.name }}` becomes `{{name}}`; base and sub environments become environments.
+- **Own format** (`*.collections.json`, `"format": "vue-graphql-explorer-collections"`, `"version": 1`): from Export
+  all (every collection and environment) or Export in a collection's menu. A team can commit the file and import it
+  again.
+- Requests that are not GraphQL are left out and listed. The request URL is not kept: the explorer sends every
+  request to its own endpoint.
+- Credential headers with a literal value (`Authorization: Bearer abc`, cookies, API keys) are left out of imports
+  and exports; placeholders (`Bearer {{token}}`) stay. Variables with credential-like names (`token`, `apiKey`,
+  `password`) and Postman secret variables become secret: their values stay in this browser. Exports never hold
+  secret values.
+- `parseImport(text)` and `buildExport(nodes, environments)` are exported from both entries for scripts.
 
 ## Try it
 

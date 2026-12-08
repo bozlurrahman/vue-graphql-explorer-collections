@@ -43,6 +43,13 @@ maxBodyBytes })` (JSON REST for workspaces, nodes and environments; `authorize` 
   successful response go into the active environment, for example `token` from `data.login.token` after a login
   mutation. New variables are secret by default. The rules are saved with the request; the notice names the stored
   variables, never their values. Rules, not scripts: a shared request never runs someone else's code.
+- Import: Postman collections (v2.1, v2.0) and environments, Insomnia v4 exports and this package's own export
+  file, from the import button in the API section. A preview lists what will be added, the requests left out (not
+  GraphQL) and anything else left out (credential headers, unsupported auth, scripts). Simple Postman post-response
+  scripts become post-response rules. Credential-like variables become secret. Server: `POST /import` creates whole
+  collections in one call per collection.
+- Export: Export all (collections and environments) and Export per collection, to a versioned JSON file without
+  secret values or credential headers. `parseImport`, `buildExport` and `exportFileName` are exported.
 - Demo server: `login(name, password: "demo")` and `me` (needs `Authorization: Bearer <token>`), to try it.
 - Secret environment values stay in this browser (the plugin's own storage); the adapter only gets the key.
 - A credential header whose value is only a placeholder (`"Authorization": "Bearer {{token}}"`) is saved with the

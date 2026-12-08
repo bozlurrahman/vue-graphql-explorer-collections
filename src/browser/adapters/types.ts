@@ -7,6 +7,7 @@ import type {
   NewEnvironment,
   NewNode,
   NodeChanges,
+  PortableNode,
   Workspace,
 } from '../../shared/types';
 
@@ -20,6 +21,11 @@ export interface CollectionsAdapter {
   updateNode(id: string, version: number, changes: NodeChanges): Promise<CollectionNode>;
   /** Removes the node and everything below it. Throws `ConflictError` when `version` is not the stored version. */
   removeNode(id: string, version: number): Promise<void>;
+  /**
+   * Optional: creates whole collections (import) in fewer calls. Returns every created node. Without it the plugin
+   * calls `createNode` for each item.
+   */
+  importNodes?(workspaceId: string, collections: PortableNode[]): Promise<CollectionNode[]>;
   listEnvironments(workspaceId: string): Promise<Environment[]>;
   createEnvironment(input: NewEnvironment): Promise<Environment>;
   /** Throws `ConflictError` when `version` is not the stored version. */

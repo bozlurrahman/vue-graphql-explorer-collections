@@ -7,6 +7,8 @@ import {
   type ExplorerPluginApi,
   type PluginTab,
 } from 'vue-graphql-explorer/plugin';
+import { buildExport, createTrees, exportFileName } from '../shared/export';
+import type { ImportResult } from '../shared/import';
 import { isPlaceholderOnly } from '../shared/placeholders';
 import { readPath, valueText } from '../shared/response-path';
 import type { CollectionNode, ResponseCapture, SavedRequest, Workspace } from '../shared/types';
@@ -481,6 +483,57 @@ export function createCollectionsState(api: ExplorerPluginApi, adapter: Collecti
     api.ui.notify(text, missing.length ? 'error' : 'info');
   }
 
+  /**
+   * Applies a parsed import file: its collections are added at the top (nothing is merged or replaced), its
+   * environments are added under free names. Secret values go to this browser only. Returns the counts, or
+   * undefined when the collections could not be saved (the error was shown).
+   */
+  async function applyImport(result: ImportResult) {
+    if (!workspaceId.value) return undefined;
+    const wid = workspaceId.value;
+    const created = await run(() =>
+      adapter.importNodes
+        ? adapter.importNodes(wid, result.collections)
+        : createTrees(
+            wid,
+            result.collections,
+            input => adapter.createNode(input),
+            (id, v) => adapter.removeNode(id, v),
+          ),
+    );
+    if (created === undefined) return undefined;
+    const ids = new Set(created.map(n => n.id));
+    nodes.value = [...nodes.value.filter(n => !ids.has(n.id)), ...created];
+    const tops = created.filter(n => n.parentId === null).map(n => n.id);
+    if (tops.length) setExpanded([...new Set([...expanded.value, ...tops])]);
+
+    const taken = new Set(environments.list.value.map(e => e.name));
+    let environmentCount = 0;
+    for (const env of result.environments) {
+      const base = env.name.slice(0, 190);
+      let name = env.name;
+      for (let i = 2; taken.has(name); i++) name = `${base} ${i}`;
+      taken.add(name);
+      if (await environments.save({ id: null, name, variables: env.variables })) environmentCount++;
+    }
+    return {
+      collections: tops.length,
+      requests: created.filter(n => n.kind === 'request').length,
+      environments: environmentCount,
+    };
+  }
+
+  /** The export file for one collection (`rootId`), or for every collection and environment. */
+  function exportFile(rootId?: string): { fileName: string; text: string } {
+    const root = rootId ? byId.value.get(rootId) : undefined;
+    const data = buildExport(nodes.value, root ? [] : environments.list.value, root ? [root.id] : undefined);
+    const workspace = workspaces.value.find(w => w.id === workspaceId.value);
+    return {
+      fileName: exportFileName(root?.name ?? workspace?.name ?? 'collections'),
+      text: JSON.stringify(data, null, 2) + '\n',
+    };
+  }
+
   /** Keeps the unsaved-changes dot on tabs in step with the saved requests. Returns a stop function. */
   function syncBadges() {
     return watch(
@@ -532,6 +585,8 @@ export function createCollectionsState(api: ExplorerPluginApi, adapter: Collecti
     setCaptures,
     requestStarted,
     applyCaptures,
+    applyImport,
+    exportFile,
   };
   states.set(api, state);
   return state;

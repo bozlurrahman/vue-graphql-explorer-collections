@@ -295,6 +295,94 @@ describe(`collections plugin on Vue ${vueMajor}`, () => {
     expect(treeLabels(w)).toEqual(['Admin', 'Old']);
   });
 
+  const postmanFile = JSON.stringify({
+    info: { name: 'Shop', schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json' },
+    item: [
+      {
+        name: 'Auth',
+        item: [
+          {
+            name: 'Login',
+            request: {
+              header: [{ key: 'Authorization', value: 'Bearer literal-token' }],
+              body: { mode: 'graphql', graphql: { query: 'mutation { login }' } },
+            },
+          },
+        ],
+      },
+      { name: 'Health', request: { method: 'GET' } },
+    ],
+    variable: [
+      { key: 'shop', value: '7' },
+      { key: 'token', value: 'imported-secret' },
+    ],
+  });
+
+  /** Pastes `text` into the import dialog and presses Import. Returns the dialog text before the import. */
+  async function importText(w: Wrapper, text: string) {
+    await openPanel(w);
+    await w.find('button[aria-label="Import"]').trigger('click');
+    await settle();
+    const box = dialog('Import')!;
+    await type(box.querySelector('textarea')!, text);
+    const preview = box.textContent ?? '';
+    clickButton(box, 'Import');
+    await settle();
+    return preview;
+  }
+
+  it('imports a Postman collection and exports without secrets', async () => {
+    const w = await mountExplorer();
+    const preview = await importText(w, postmanFile);
+    expect(preview).toContain('Postman collection: 1 collection, 1 request, 1 environment.');
+    expect(preview).toContain('Shop / Health');
+    expect(preview).toContain('1 credential header was left out');
+    expect(dialog('Import')).toBeNull();
+    expect(treeLabels(w)).toEqual(['Shop', 'Auth']);
+    expect(storedData()!.nodes.map(n => n.name)).toEqual(['Shop', 'Auth', 'Login']);
+    expect(JSON.stringify(storedData())).not.toContain('literal-token');
+    // The credential-like variable is secret: its value is in this browser only, not in the collections data.
+    expect(localStorage.getItem('graphiql:plugin:collections:local-data')).not.toContain('imported-secret');
+    expect(localStorage.getItem('graphiql:plugin:collections:secret-values')).toContain('imported-secret');
+    expect(w.element.querySelector('section[aria-label="Environment"]')!.textContent).toContain('Shop variables');
+
+    // Export all: the file has the tree and the environment, without the secret value.
+    let blob: Blob | undefined;
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(b => ((blob = b as Blob), 'blob:x'));
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const clicked = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      expect(this.download).toBe('My-collections.collections.json');
+    });
+    await w.find('button[aria-label="Export all"]').trigger('click');
+    expect(clicked).toHaveBeenCalledTimes(1);
+    const file = JSON.parse(await blob!.text());
+    expect(file.collections[0].children[0].children[0].name).toBe('Login');
+    expect(file.environments[0].variables).toEqual([
+      { key: 'shop', value: '7', secret: false },
+      { key: 'token', value: '', secret: true },
+    ]);
+
+    // Importing the export again adds a second copy and a second environment name.
+    const again = await importText(w, JSON.stringify(file));
+    expect(again).toContain('Collections export: 1 collection, 1 request, 1 environment.');
+    expect(treeLabels(w).filter(l => l === 'Shop')).toHaveLength(2);
+    expect(w.element.querySelector('section[aria-label="Environment"]')!.textContent).toContain('Shop variables 2');
+  });
+
+  it('shows why a file cannot be imported', async () => {
+    const w = await mountExplorer();
+    await openPanel(w);
+    await w.find('button[aria-label="Import"]').trigger('click');
+    await settle();
+    await type(dialog('Import')!.querySelector('textarea')!, '{"nope": true}');
+    expect(dialog('Import')!.querySelector('[role="alert"]')!.textContent).toContain('Unknown file');
+    expect(
+      Array.from(dialog('Import')!.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Import')!.disabled,
+    ).toBe(true);
+  });
+
   describe('server storage (url)', () => {
     let store: CollectionStore;
     let seen: (string | undefined)[];
@@ -358,6 +446,25 @@ describe(`collections plugin on Vue ${vueMajor}`, () => {
       clickButton(dialog('Deleted elsewhere')!, 'Save as new…');
       await settle();
       expect(dialog('Save request')).not.toBeNull();
+    });
+
+    it('imports through the server, one call per collection', async () => {
+      const w = await mountExplorer(createCollectionsPlugin({ url: '/explorer-collections' }), {
+        'x-host-auth': 'yes',
+      });
+      const fetchSpy = vi.fn(globalThis.fetch);
+      vi.stubGlobal('fetch', fetchSpy);
+      await importText(w, postmanFile);
+      const imports = fetchSpy.mock.calls.filter(([url]) => String(url).endsWith('/import'));
+      expect(imports).toHaveLength(1);
+      const [workspace] = await store.listWorkspaces();
+      expect((await store.listNodes(workspace!.id)).map(n => n.name)).toEqual(['Shop', 'Auth', 'Login']);
+      const [env] = await store.listEnvironments(workspace!.id);
+      expect(env!.variables).toEqual([
+        { key: 'shop', value: '7', secret: false },
+        { key: 'token', value: '', secret: true },
+      ]);
+      expect(treeLabels(w)).toEqual(['Shop', 'Auth']);
     });
 
     it('says so when the server allows no workspace', async () => {
