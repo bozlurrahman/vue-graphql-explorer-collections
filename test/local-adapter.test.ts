@@ -67,4 +67,32 @@ describe('local adapter', () => {
       adapter.createNode({ workspaceId: 'local', parentId: null, kind: 'collection', name: 'A' }),
     ).rejects.toThrow(/storage is full or blocked/);
   });
+
+  it('keeps environments, never with secret values, and checks versions', async () => {
+    const storage = memoryStorage();
+    // Data written before environments existed still loads.
+    storage.set('local-data', { version: 1, workspaces: [{ id: 'local', name: 'My collections' }], nodes: [] });
+    const adapter = createLocalAdapter(storage);
+    expect(await adapter.listEnvironments('local')).toEqual([]);
+
+    const env = await adapter.createEnvironment({
+      workspaceId: 'local',
+      name: 'Dev',
+      variables: [
+        { key: 'host', value: 'dev.example.com', secret: false },
+        { key: 'token', value: 'leaked-by-mistake', secret: true },
+      ],
+    });
+    expect(env.version).toBe(1);
+    expect(env.variables[1]).toEqual({ key: 'token', value: '', secret: true });
+    expect(storage.data.get('local-data')).not.toContain('leaked-by-mistake');
+
+    const renamed = await adapter.updateEnvironment(env.id, 1, { name: 'Development' });
+    expect(renamed).toMatchObject({ name: 'Development', version: 2 });
+    await expect(adapter.updateEnvironment(env.id, 1, { name: 'Old' })).rejects.toBeInstanceOf(ConflictError);
+    await expect(adapter.removeEnvironment(env.id, 1)).rejects.toBeInstanceOf(ConflictError);
+
+    await adapter.removeEnvironment(env.id, 2);
+    expect(await adapter.listEnvironments('local')).toEqual([]);
+  });
 });

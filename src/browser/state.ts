@@ -1,14 +1,34 @@
 // State and actions of one collections plugin instance (one per explorer). The panel and the header item find it
 // through their `api` prop (`stateFor(api)`). Uses only the public plugin API.
 import { computed, reactive, ref, watch } from 'vue-demi';
-import { stripCredentialHeaders, type ExplorerPluginApi, type PluginTab } from 'vue-graphql-explorer/plugin';
-import type { CollectionNode, SavedRequest, Workspace } from '../shared/types';
+import {
+  isCredentialHeader,
+  stripCredentialHeaders,
+  type ExplorerPluginApi,
+  type PluginTab,
+} from 'vue-graphql-explorer/plugin';
+import { isPlaceholderOnly } from '../shared/placeholders';
+import { readPath, valueText } from '../shared/response-path';
+import type { CollectionNode, ResponseCapture, SavedRequest, Workspace } from '../shared/types';
 import { ConflictError, type CollectionsAdapter } from './adapters/types';
+import { createEnvironments } from './environments';
 
 /** What the plugin keeps in a tab's `meta`. */
 export interface TabMeta {
   nodeId: string;
   workspaceId: string;
+  captures?: ResponseCapture[];
+}
+
+/** The tab's post-response rules (kept in its `meta`, also before the tab is saved). */
+export function tabCaptures(tab: PluginTab | null | undefined): ResponseCapture[] {
+  const captures = (tab?.meta as { captures?: unknown } | null | undefined)?.captures;
+  return Array.isArray(captures) ? (captures as ResponseCapture[]) : [];
+}
+
+/** Meta for a tab that holds `node`, keeping the tab's rules. */
+function metaFor(node: CollectionNode, captures: ResponseCapture[]): TabMeta {
+  return { nodeId: node.id, workspaceId: node.workspaceId, ...(captures.length ? { captures } : {}) };
 }
 
 export interface TreeEntry {
@@ -42,14 +62,38 @@ export function tabMeta(tab: PluginTab | null | undefined): TabMeta | null {
   return meta && typeof meta.nodeId === 'string' ? (meta as TabMeta) : null;
 }
 
-/** The request a tab holds, as it would be saved (credential headers removed). */
+/**
+ * Header editor text as it may be saved: credential headers removed, except those whose value is only a
+ * placeholder (`"Authorization": "Bearer {{token}}"`), which hold no secret. Text that is not a JSON object is
+ * dropped, like the explorer does.
+ */
+export function headersToSave(text: string): string {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return '';
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return '';
+  const entries = Object.entries(parsed as Record<string, unknown>);
+  const kept = entries.filter(([name, value]) => isPlaceholderOnly(value) && isCredentialHeader(name));
+  if (!kept.length) return stripCredentialHeaders(text) ?? '';
+  // Strip the rest, then put the placeholder credentials back in their place.
+  const keep = new Set(kept.map(([name]) => name));
+  const stripped = JSON.parse(stripCredentialHeaders(text) ?? '{}') as Record<string, unknown>;
+  const out = Object.fromEntries(entries.filter(([name]) => keep.has(name) || name in stripped));
+  return Object.keys(out).length === entries.length ? text : JSON.stringify(out, null, 2);
+}
+
+/** The request a tab holds, as it would be saved (credential headers removed, placeholders kept). */
 export function requestFromTab(tab: PluginTab, description = ''): SavedRequest {
   return {
     query: tab.query,
     variables: tab.variables,
-    headers: stripCredentialHeaders(tab.headers) ?? '',
+    headers: headersToSave(tab.headers),
     operationName: tab.operationName,
     description,
+    ...(tabCaptures(tab).length ? { captures: tabCaptures(tab) } : {}),
   };
 }
 
@@ -61,14 +105,15 @@ export function differs(tab: PluginTab, request: SavedRequest | undefined): bool
   return (
     norm(now.query) !== norm(request.query) ||
     norm(now.variables) !== norm(request.variables) ||
-    norm(now.headers) !== norm(request.headers)
+    norm(now.headers) !== norm(request.headers) ||
+    JSON.stringify(now.captures ?? []) !== JSON.stringify(request.captures ?? [])
   );
 }
 
 /** True when saving would drop headers (credential headers, or text that is not a JSON object). */
 export function hasCredentials(tab: PluginTab): boolean {
   const text = tab.headers.trim();
-  return !!text && (stripCredentialHeaders(text) ?? '') !== text;
+  return !!text && headersToSave(text) !== text;
 }
 
 const byPosition = (a: CollectionNode, b: CollectionNode) => a.position - b.position || a.name.localeCompare(b.name);
@@ -167,6 +212,8 @@ export function createCollectionsState(api: ExplorerPluginApi, adapter: Collecti
     }
   }
 
+  const environments = createEnvironments(api, adapter, workspaceId, run);
+
   async function load() {
     loading.value = true;
     try {
@@ -175,6 +222,7 @@ export function createCollectionsState(api: ExplorerPluginApi, adapter: Collecti
         workspaceId.value = workspaces.value[0]?.id ?? null;
       }
       nodes.value = workspaceId.value ? await adapter.listNodes(workspaceId.value) : [];
+      await environments.load();
       error.value = null;
     } catch (e) {
       error.value = errorText(e);
@@ -257,7 +305,7 @@ export function createCollectionsState(api: ExplorerPluginApi, adapter: Collecti
     const node = byId.value.get(id);
     if (!node || node.kind !== 'request' || !node.request) return;
     selected.value = id;
-    const meta: TabMeta = { nodeId: node.id, workspaceId: node.workspaceId };
+    const meta = metaFor(node, node.request.captures ?? []);
     api.tabs.open(
       {
         query: node.request.query,
@@ -312,10 +360,68 @@ export function createCollectionsState(api: ExplorerPluginApi, adapter: Collecti
     replace(node);
     reveal(node.id);
     selected.value = node.id;
-    const meta: TabMeta = { nodeId: node.id, workspaceId: node.workspaceId };
-    api.tabs.update(tab.id, { meta });
+    api.tabs.update(tab.id, { meta: metaFor(node, tabCaptures(tab)) });
     api.ui.notify(credentialNote(tab, `Saved "${node.name}".`));
     return true;
+  }
+
+  /** The post-response dialog (header item), for one tab. */
+  const capturesDialog = reactive({ open: false, tabId: null as string | null });
+
+  function editCaptures() {
+    const tab = api.tabs.active;
+    if (!tab) return;
+    capturesDialog.tabId = tab.id;
+    capturesDialog.open = true;
+  }
+
+  /** Sets the tab's post-response rules. Saved with the request on the next save (the dot shows the change). */
+  function setCaptures(tabId: string, captures: ResponseCapture[]) {
+    const tab = api.tabs.list.find(t => t.id === tabId);
+    if (!tab) return;
+    const meta = { ...((tab.meta as object | null) ?? {}) } as Partial<TabMeta>;
+    if (captures.length) meta.captures = captures.map(c => ({ ...c }));
+    else delete meta.captures;
+    api.tabs.update(tab.id, { meta: Object.keys(meta).length ? meta : null });
+  }
+
+  /** The tab whose request is running: post-response rules belong to it, even when another tab is active later. */
+  let runningTabId: string | null = null;
+  function requestStarted() {
+    runningTabId = api.tabs.active?.id ?? null;
+  }
+
+  /** `requests.onAfterResponse`: stores the values the tab's rules point at in the active environment. */
+  async function applyCaptures(response: { result?: unknown; error?: string }) {
+    const tab = api.tabs.list.find(t => t.id === runningTabId);
+    const captures = tabCaptures(tab);
+    if (!tab || !captures.length || response.error || response.result === undefined) return;
+    const names = captures.map(c => `{{${c.variable}}}`).join(', ');
+    const env = environments.active.value;
+    if (!env) {
+      api.ui.notify(
+        `Post-response: no environment is selected, so ${names} ${captures.length > 1 ? 'were' : 'was'} not stored.`,
+        'error',
+      );
+      return;
+    }
+    const entries: { key: string; value: string; secret: boolean }[] = [];
+    const missing: string[] = [];
+    for (const c of captures) {
+      const found = readPath(response.result, c.path);
+      if (found.found) entries.push({ key: c.variable, value: valueText(found.value), secret: c.secret });
+      else missing.push(c.path);
+    }
+    if (entries.length && !(await environments.setValues(entries))) return;
+    // Names only: values are never shown or logged.
+    const stored = entries.map(e => `{{${e.key}}}`).join(', ');
+    const text = [
+      stored ? `Stored ${stored} in "${env.name}".` : '',
+      missing.length ? `Not in the response: ${missing.join(', ')}.` : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    api.ui.notify(text, missing.length ? 'error' : 'info');
   }
 
   /** Keeps the unsaved-changes dot on tabs in step with the saved requests. Returns a stop function. */
@@ -361,6 +467,12 @@ export function createCollectionsState(api: ExplorerPluginApi, adapter: Collecti
     requestSave,
     saveAs,
     syncBadges,
+    environments,
+    capturesDialog,
+    editCaptures,
+    setCaptures,
+    requestStarted,
+    applyCaptures,
   };
   states.set(api, state);
   return state;

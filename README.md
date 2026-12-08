@@ -10,8 +10,8 @@ and Vue 3:
   MySQL/MariaDB or MongoDB
 
 > **Status: in development, not published yet.** Works with `vue-graphql-explorer` 0.3.0-beta.1 and local storage
-> (one browser): collections, folders, save with Ctrl+S, unsaved-changes dot. Environments, the server part and
-> import come next; the work plan is in [`docs/PLAN.md`](docs/PLAN.md).
+> (one browser): collections, folders, save with Ctrl+S, unsaved-changes dot, environments with `{{name}}`
+> placeholders. The server part and import come next; the work plan is in [`docs/PLAN.md`](docs/PLAN.md).
 
 ## Planned usage
 

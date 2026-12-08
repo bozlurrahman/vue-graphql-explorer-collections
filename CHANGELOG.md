@@ -11,10 +11,26 @@ contain breaking changes; they are listed under **Breaking**.
 - Project scaffold: Vue 2.7 and Vue 3 browser builds, Node server build, types, tests on both Vue versions, CI.
 - Collections panel (needs `vue-graphql-explorer` 0.3, plugin API 1): a tree of collections, folders and saved
   requests with new, rename, duplicate, move, delete (with a confirmation) and search by name.
-- Save with Ctrl+S or the Save button next to the tabs: a tab with a saved request is updated in place, any other
+- Save with Ctrl+S or the Save button after the Execute button (while the Collections panel is open): a tab with a saved request is updated in place, any other
   tab opens the save dialog (name, target collection or folder, or a new collection). Credential headers are never
   saved; the dialog says so when it drops them.
 - A dot on the tab title while the tab differs from its saved request.
 - Opening a saved request focuses the tab that already holds it, or opens a new tab.
 - Local storage adapter (`createCollectionsPlugin({ storage: 'local' })`) and the `CollectionsAdapter` interface
   for a host's own storage (`{ adapter }`). The server adapter (`{ url }`) comes with the server entry.
+- Environments: the Environment section of the Collections panel and an editor dialog (name, variables, secret
+  flag). `{{name}}` in the variables and headers editors is replaced with the active environment's value before the
+  request is sent; the query text is not touched. A name the environment does not define, a secret with no value in this browser, or a
+  placeholder with no environment selected stops the request with a message instead of sending the placeholder.
+- The Collections panel has two sections: "API" (the collections tree) above and "Environment" below. The
+  Environment section lists the environments (click one to make it active, edit it, or add one with +). Like the
+  explorer's Variables/Headers bar, its header bar resizes the section by dragging, collapses it when dragged to the
+  bottom or with the chevron, and resets on a double click. Height and collapsed state are kept.
+- Post-response rules: a toolbar button (while the Collections panel is open) sets, per tab, which values of a
+  successful response go into the active environment, for example `token` from `data.login.token` after a login
+  mutation. New variables are secret by default. The rules are saved with the request; the notice names the stored
+  variables, never their values. Rules, not scripts: a shared request never runs someone else's code.
+- Demo server: `login(name, password: "demo")` and `me` (needs `Authorization: Bearer <token>`), to try it.
+- Secret environment values stay in this browser (the plugin's own storage); the adapter only gets the key.
+- A credential header whose value is only a placeholder (`"Authorization": "Bearer {{token}}"`) is saved with the
+  request, since it holds no secret. Credential headers with literal values are still dropped.

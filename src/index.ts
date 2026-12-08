@@ -3,5 +3,11 @@ export { createCollectionsPlugin } from './browser/plugin';
 export type { CollectionsPluginOptions } from './browser/plugin';
 export { createLocalAdapter } from './browser/adapters/local';
 export { ConflictError } from './browser/adapters/types';
-export type { CollectionsAdapter, NewNode, NodeChanges } from './browser/adapters/types';
+export type {
+  CollectionsAdapter,
+  EnvironmentChanges,
+  NewEnvironment,
+  NewNode,
+  NodeChanges,
+} from './browser/adapters/types';
 export type * from './shared/types';

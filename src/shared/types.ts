@@ -10,6 +10,18 @@ export interface Workspace {
 
 export type NodeKind = 'collection' | 'folder' | 'request';
 
+/**
+ * Post-response rule: after a response, the value at `path` in the result (`data.login.token`,
+ * `data.items[0].id`) is stored in the active environment as `variable`. Rules, not scripts: a saved request shared
+ * with a team never runs someone else's code in your browser.
+ */
+export interface ResponseCapture {
+  variable: string;
+  path: string;
+  /** Used when the variable does not exist yet: a new secret variable keeps its value only in this browser. */
+  secret: boolean;
+}
+
 /** What a saved request holds. Credential headers are removed before every save. */
 export interface SavedRequest {
   query: string;
@@ -17,6 +29,8 @@ export interface SavedRequest {
   headers: string;
   operationName: string | null;
   description: string;
+  /** Post-response rules. Absent when there are none. */
+  captures?: ResponseCapture[];
 }
 
 /**

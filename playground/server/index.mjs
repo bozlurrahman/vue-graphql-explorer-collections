@@ -4,6 +4,7 @@
 //
 // HTTP POST /graphql only (no subscriptions). Everything is in memory and resets on restart. The collections
 // handler (server entry) is mounted here once it exists (COL-05). Uses only the root dev dependencies.
+import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { buildSchema, graphql } from 'graphql';
 
@@ -23,10 +24,23 @@ const schema = buildSchema(`
     book(id: ID!): Book
     """Names (never values) of the request headers the server got."""
     requestHeaders: [String!]!
+    """The signed-in user. Needs the header \`Authorization: Bearer <token>\` from \`login\`."""
+    me: User!
+  }
+
+  type User {
+    name: String!
+  }
+
+  type LoginResult {
+    token: String!
+    user: User!
   }
 
   type Mutation {
     addBook(title: String!, author: String!, year: Int): Book!
+    """Demo sign-in: any name, password \`demo\`. Returns a token for \`me\` (kept in memory)."""
+    login(name: String!, password: String!): LoginResult!
   }
 `);
 
@@ -36,7 +50,22 @@ const books = [
   { id: '3', title: 'Domain-Driven Design', author: 'Eric Evans', year: 2003 },
 ];
 
+/** Demo tokens: token -> user name. In memory, reset on restart. */
+const tokens = new Map();
+
 const rootValue = {
+  login: ({ name, password }) => {
+    if (password !== 'demo') throw new Error('Wrong password (the demo password is "demo").');
+    const token = randomUUID();
+    tokens.set(token, name);
+    return { token, user: { name } };
+  },
+  me: (_args, context) => {
+    const match = /^Bearer\s+(.+)$/i.exec(String(context.headers.authorization ?? ''));
+    const name = match && tokens.get(match[1].trim());
+    if (!name) throw new Error('Not signed in: send "Authorization: Bearer <token>" with a token from login.');
+    return { name };
+  },
   books: ({ author }) => (author ? books.filter(b => b.author.includes(author)) : books),
   book: ({ id }) => books.find(b => b.id === id) ?? null,
   requestHeaders: (_args, context) => Object.keys(context.headers).sort(),

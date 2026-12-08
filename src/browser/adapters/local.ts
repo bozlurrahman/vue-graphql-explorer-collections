@@ -1,7 +1,14 @@
 // Local adapter: one browser, in the explorer's localStorage through `api.storage` (under
 // `<storageKey>:plugin:collections:`). For trying the plugin and for tests; a team uses the server entry.
-import type { CollectionNode, Workspace } from '../../shared/types';
-import { ConflictError, type CollectionsAdapter, type NewNode, type NodeChanges } from './types';
+import type { CollectionNode, Environment, EnvironmentVariable, Workspace } from '../../shared/types';
+import {
+  ConflictError,
+  type CollectionsAdapter,
+  type EnvironmentChanges,
+  type NewEnvironment,
+  type NewNode,
+  type NodeChanges,
+} from './types';
 
 export interface KeyValueStorage {
   get<T = unknown>(key: string): T | null;
@@ -12,6 +19,8 @@ interface LocalData {
   version: 1;
   workspaces: Workspace[];
   nodes: CollectionNode[];
+  /** Absent in data written before environments (COL-04). */
+  environments?: Environment[];
 }
 
 const KEY = 'local-data';
@@ -26,13 +35,23 @@ export function newId(): string {
 export function createLocalAdapter(storage: KeyValueStorage): CollectionsAdapter {
   const read = (): LocalData => {
     const data = storage.get<LocalData>(KEY);
-    if (data && data.version === 1 && Array.isArray(data.nodes)) return data;
-    return { version: 1, workspaces: [LOCAL_WORKSPACE], nodes: [] };
+    if (data && data.version === 1 && Array.isArray(data.nodes)) {
+      return { ...data, environments: Array.isArray(data.environments) ? data.environments : [] };
+    }
+    return { version: 1, workspaces: [LOCAL_WORKSPACE], nodes: [], environments: [] };
   };
   const write = (data: LocalData) => {
     if (!storage.set(KEY, data)) throw new Error('Could not save: the browser storage is full or blocked.');
   };
   const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+  // Secret values never reach the adapter's data, even when a caller forgets to blank them.
+  const blankSecrets = (variables: EnvironmentVariable[]): EnvironmentVariable[] =>
+    variables.map(v => ({ key: String(v.key), value: v.secret ? '' : String(v.value ?? ''), secret: !!v.secret }));
+  const findEnvironment = (data: LocalData, id: string, version: number) => {
+    const env = data.environments!.find(e => e.id === id);
+    if (!env || env.version !== version) throw new ConflictError(env ? copy(env) : null);
+    return env;
+  };
   const find = (data: LocalData, id: string, version: number) => {
     const node = data.nodes.find(n => n.id === id);
     if (!node || node.version !== version) throw new ConflictError(node ? copy(node) : null);
@@ -92,6 +111,37 @@ export function createLocalAdapter(storage: KeyValueStorage): CollectionsAdapter
         }
       }
       data.nodes = data.nodes.filter(n => !gone.has(n.id));
+      write(data);
+    },
+    async listEnvironments(workspaceId) {
+      return copy(read().environments!.filter(e => e.workspaceId === workspaceId));
+    },
+    async createEnvironment(input: NewEnvironment) {
+      const data = read();
+      const env: Environment = {
+        id: newId(),
+        workspaceId: input.workspaceId,
+        name: input.name,
+        variables: blankSecrets(input.variables),
+        version: 1,
+      };
+      data.environments!.push(env);
+      write(data);
+      return copy(env);
+    },
+    async updateEnvironment(id: string, version: number, changes: EnvironmentChanges) {
+      const data = read();
+      const env = findEnvironment(data, id, version);
+      if (changes.name !== undefined) env.name = changes.name;
+      if (changes.variables !== undefined) env.variables = blankSecrets(changes.variables);
+      env.version++;
+      write(data);
+      return copy(env);
+    },
+    async removeEnvironment(id: string, version: number) {
+      const data = read();
+      findEnvironment(data, id, version);
+      data.environments = data.environments!.filter(e => e.id !== id);
       write(data);
     },
   };

@@ -1,4 +1,5 @@
-<!-- Sidebar panel: tree of collections, folders and saved requests (COL-03). -->
+<!-- Sidebar panel. Upper section "API": tree of collections, folders and saved requests (COL-03). Lower section:
+     environments (EnvironmentSection, COL-04), resizable and collapsible. -->
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue-demi';
 import {
@@ -9,6 +10,7 @@ import {
   type ExplorerPluginApi,
 } from 'vue-graphql-explorer/plugin';
 import { stateFor } from '../state';
+import EnvironmentSection from './EnvironmentSection.vue';
 
 interface Props {
   api: ExplorerPluginApi;
@@ -115,59 +117,63 @@ const indent = (depth: number) => '  '.repeat(depth);
 </script>
 
 <template>
-  <section class="gx-collections" aria-label="Collections">
-    <header class="gx-collections-header">
-      <strong>Collections</strong>
-      <UnStyledButton
-        type="button"
-        class="gx-icon-button"
-        title="New collection"
-        aria-label="New collection"
-        @click="openNewCollection"
-      >
-        <PlusIcon aria-hidden="true" />
-      </UnStyledButton>
-    </header>
+  <div class="gx-collections">
+    <section class="gx-api" aria-label="API">
+      <header class="gx-collections-header">
+        <strong>API</strong>
+        <UnStyledButton
+          type="button"
+          class="gx-icon-button"
+          title="New collection"
+          aria-label="New collection"
+          @click="openNewCollection"
+        >
+          <PlusIcon aria-hidden="true" />
+        </UnStyledButton>
+      </header>
 
-    <div class="gx-collections-body">
-      <input
-        v-if="nodes.length"
-        class="gx-search"
-        type="search"
-        placeholder="Search by name"
-        aria-label="Search collections"
-        :value="search"
-        @input="onSearch"
-      />
-      <p v-if="error" class="gx-error" role="alert">{{ error }}</p>
-      <p v-if="loading && !nodes.length" class="gx-empty">Loading…</p>
-      <p v-else-if="!nodes.length" class="gx-empty">
-        No collections yet. Press Ctrl+S in a tab to save its request, or create a collection with +.
-      </p>
-      <p v-else-if="!tree.length" class="gx-empty">Nothing matches.</p>
-      <ExplorerTree
-        v-else
-        :items="tree"
-        :expanded="visibleExpanded"
-        :selected="selected"
-        label="Collections"
-        @toggle="state.toggle"
-        @select="state.open"
-      >
-        <template #actions="{ item }">
-          <UnStyledButton
-            type="button"
-            class="gx-icon-button gx-more"
-            title="More actions"
-            :aria-label="'Actions for ' + item.label"
-            aria-haspopup="menu"
-            @click="openMenu(item.id, $event)"
-          >
-            ⋯
-          </UnStyledButton>
-        </template>
-      </ExplorerTree>
-    </div>
+      <div class="gx-collections-body">
+        <input
+          v-if="nodes.length"
+          class="gx-search"
+          type="search"
+          placeholder="Search by name"
+          aria-label="Search collections"
+          :value="search"
+          @input="onSearch"
+        />
+        <p v-if="error" class="gx-error" role="alert">{{ error }}</p>
+        <p v-if="loading && !nodes.length" class="gx-empty">Loading…</p>
+        <p v-else-if="!nodes.length" class="gx-empty">
+          No collections yet. Press Ctrl+S in a tab to save its request, or create a collection with +.
+        </p>
+        <p v-else-if="!tree.length" class="gx-empty">Nothing matches.</p>
+        <ExplorerTree
+          v-else
+          :items="tree"
+          :expanded="visibleExpanded"
+          :selected="selected"
+          label="Collections"
+          @toggle="state.toggle"
+          @select="state.open"
+        >
+          <template #actions="{ item }">
+            <UnStyledButton
+              type="button"
+              class="gx-icon-button gx-more"
+              title="More actions"
+              :aria-label="'Actions for ' + item.label"
+              aria-haspopup="menu"
+              @click="openMenu(item.id, $event)"
+            >
+              ⋯
+            </UnStyledButton>
+          </template>
+        </ExplorerTree>
+      </div>
+    </section>
+
+    <EnvironmentSection :api="api" />
 
     <ul
       v-if="menu && menuNode"
@@ -231,7 +237,7 @@ const indent = (depth: number) => '  '.repeat(depth);
         <button type="button" :disabled="!moveTarget" @click="confirmMove">Move</button>
       </template>
     </ExplorerDialog>
-  </section>
+  </div>
 </template>
 
 <style scoped>
@@ -239,6 +245,14 @@ const indent = (depth: number) => '  '.repeat(depth);
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-height: 0;
+}
+
+.gx-api {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .gx-collections-header {

@@ -45,9 +45,11 @@ const introspection = {
   },
 };
 
+/** What the next requests return (not the introspection). */
+let nextResult: unknown = { data: { books: 'ok' } };
 const fetcher = () =>
   vi.fn(async (params: { operationName?: string | null }) =>
-    params.operationName === 'IntrospectionQuery' ? introspection : { data: { books: 'ok' } },
+    params.operationName === 'IntrospectionQuery' ? introspection : nextResult,
   );
 
 async function settle() {
@@ -55,7 +57,11 @@ async function settle() {
 }
 
 let unmount: (() => void) | undefined;
-beforeEach(() => localStorage.clear());
+let lastFetcher: ReturnType<typeof fetcher>;
+beforeEach(() => {
+  localStorage.clear();
+  nextResult = { data: { books: 'ok' } };
+});
 afterEach(() => {
   unmount?.();
   unmount = undefined;
@@ -66,7 +72,7 @@ afterEach(() => {
 async function mountExplorer(plugin = createCollectionsPlugin({ storage: 'local' })) {
   const mounted = mountComponent(GraphqlExplorer, {
     url: '/graphql',
-    fetcher: fetcher(),
+    fetcher: (lastFetcher = fetcher()),
     defaultQuery: 'query Books { books }',
     plugins: [plugin],
   });
@@ -77,6 +83,8 @@ async function mountExplorer(plugin = createCollectionsPlugin({ storage: 'local'
 
 type Wrapper = Awaited<ReturnType<typeof mountExplorer>>;
 
+const variablesEditor = (w: Wrapper) =>
+  w.element.querySelectorAll('.graphiql-editor-tool textarea')[0] as unknown as HTMLTextAreaElement;
 const queryEditor = (w: Wrapper) => w.find('.graphiql-query-editor textarea').element as unknown as HTMLTextAreaElement;
 const headerEditor = (w: Wrapper) =>
   w.element.querySelectorAll('.graphiql-editor-tool textarea')[1] as unknown as HTMLTextAreaElement;
@@ -291,5 +299,363 @@ describe(`collections plugin on Vue ${vueMajor}`, () => {
     await settle();
     expect(w.find('.graphiql-plugin-error').text()).toContain('Server storage');
     expect(w.find('.graphiql-toolbar button[aria-label="Save request (Ctrl+S)"]').exists()).toBe(false);
+  });
+
+  describe('environments', () => {
+    const envSection = (w: Wrapper) => w.element.querySelector('section[aria-label="Environment"]') as HTMLElement;
+    /** Rows of the panel's Environment section; the active one starts with `*`. Opens the panel. */
+    async function envRows(w: Wrapper) {
+      await openPanel(w);
+      return Array.from(envSection(w).querySelectorAll('.gx-env-row')).map(
+        b => `${b.getAttribute('aria-pressed') === 'true' ? '*' : ''}${b.querySelector('.gx-env-name')?.textContent}`,
+      );
+    }
+    async function activeEnv(w: Wrapper) {
+      const active = (await envRows(w)).find(r => r.startsWith('*'))?.slice(1);
+      return !active || active === 'No environment' ? '' : active;
+    }
+    async function chooseEnv(w: Wrapper, name: string) {
+      await openPanel(w);
+      Array.from(envSection(w).querySelectorAll<HTMLElement>('.gx-env-row'))
+        .find(b => b.querySelector('.gx-env-name')?.textContent === name)!
+        .click();
+      await settle();
+    }
+    const responseText = (w: Wrapper) =>
+      (w.find('.graphiql-response textarea').element as unknown as HTMLTextAreaElement).value;
+    /** Requests sent, without the schema introspection. */
+    const sent = () =>
+      (
+        lastFetcher.mock.calls as unknown as [{ operationName?: string; variables?: unknown }, { headers?: unknown }?][]
+      ).filter(([params]) => params.operationName !== 'IntrospectionQuery');
+
+    async function change(el: HTMLInputElement | HTMLSelectElement, value: string) {
+      el.value = value;
+      el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+      await settle();
+    }
+
+    async function check(el: HTMLInputElement) {
+      el.click();
+      await settle();
+    }
+
+    /** Fills the open editor dialog's rows. */
+    async function fillRows(rows: [string, string, boolean?][]) {
+      const box = dialog('Environments')!;
+      for (let i = 0; i < rows.length; i++) {
+        if (box.querySelectorAll('tbody tr').length <= i) {
+          clickButton(box, 'Add variable');
+          await settle();
+        }
+        const tr = box.querySelectorAll('tbody tr')[i]!;
+        const [key, value, secret] = rows[i]!;
+        await change(tr.querySelector('input[aria-label="Variable name"]') as HTMLInputElement, key);
+        await change(tr.querySelector('input[aria-label="Value"]') as HTMLInputElement, value);
+        if (secret) await check(tr.querySelector('input[aria-label="Secret"]') as HTMLInputElement);
+      }
+    }
+
+    async function createEnvironment(w: Wrapper, name: string, rows: [string, string, boolean?][]) {
+      await openPanel(w);
+      (envSection(w).querySelector('button[aria-label="New environment"]') as HTMLElement).click();
+      await settle();
+      const box = dialog('Environments')!;
+      expect(box).not.toBeNull();
+      expect((box.querySelector('select') as HTMLSelectElement).value).toBe('__new__');
+      await change(box.querySelector('input[placeholder="Development"]') as HTMLInputElement, name);
+      await fillRows(rows);
+      clickButton(box, 'Save');
+      await settle();
+      return box;
+    }
+
+    it('fills {{name}} in variables and headers from the active environment', async () => {
+      const w = await mountExplorer();
+      expect(await activeEnv(w)).toBe('');
+
+      await createEnvironment(w, 'Dev', [
+        ['id', '42'],
+        ['token', 'dev-secret', true],
+      ]);
+      clickButton(dialog('Environments')!, 'Close');
+      await settle();
+      // The first environment becomes active.
+      expect(await envRows(w)).toEqual(['No environment', '*Dev']);
+
+      await type(variablesEditor(w), '{"id": "{{id}}"}');
+      await type(headerEditor(w), '{"Authorization": "Bearer {{ token }}", "X-Id": "n-{{id}}"}');
+      await w.find('.execute-btn').trigger('click');
+      await settle();
+
+      const [params, opts] = sent()[0]!;
+      expect(params.variables).toEqual({ id: '42' });
+      expect(opts?.headers).toMatchObject({ Authorization: 'Bearer dev-secret', 'X-Id': 'n-42' });
+
+      // The secret value is only in the plugin's browser storage, never in the environment data.
+      const data = localStorage.getItem('graphiql:plugin:collections:local-data')!;
+      expect(data).toContain('"key":"token"');
+      expect(data).not.toContain('dev-secret');
+      expect(localStorage.getItem('graphiql:plugin:collections:secret-values')).toContain('dev-secret');
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i)!;
+        if (!key.startsWith('graphiql:plugin:collections:secret-values')) {
+          expect(localStorage.getItem(key)).not.toContain('dev-secret');
+        }
+      }
+
+      // Saving the request keeps the placeholder credential header, which holds no secret.
+      await pressCtrlS(w);
+      const save = dialog('Save request')!;
+      expect(save.textContent).not.toContain('Credential headers');
+      clickButton(save, 'Save');
+      await settle();
+      expect(storedData()!.nodes[1]!.request!.headers).toContain('Bearer {{ token }}');
+    });
+
+    it('stops a request with an unknown name, a secret without value, or no environment', async () => {
+      const w = await mountExplorer();
+      await type(variablesEditor(w), '{"id": "{{id}}"}');
+      await w.find('.execute-btn').trigger('click');
+      await settle();
+      expect(sent()).toHaveLength(0);
+      expect(responseText(w)).toContain('uses {{id}}, but no environment is selected');
+
+      await createEnvironment(w, 'Staging', [['other', 'x']]);
+      clickButton(dialog('Environments')!, 'Close');
+      await settle();
+      await w.find('.execute-btn').trigger('click');
+      await settle();
+      expect(sent()).toHaveLength(0);
+      expect(responseText(w)).toBe('Environment "Staging": {{id}} is not defined. The request was not sent.');
+
+      // A secret whose value is not in this browser (as after a load from the server) also stops the request.
+      const data = JSON.parse(localStorage.getItem('graphiql:plugin:collections:local-data')!);
+      data.environments[0].variables.push({ key: 'id', value: '', secret: true });
+      localStorage.setItem('graphiql:plugin:collections:local-data', JSON.stringify(data));
+      unmount!();
+      const again = await mountExplorer();
+      await type(variablesEditor(again), '{"id": "{{id}}"}');
+      await again.find('.execute-btn').trigger('click');
+      await settle();
+      expect(sent()).toHaveLength(0);
+      expect(responseText(again)).toContain('{{id}} is a secret with no value in this browser');
+    });
+
+    it('edits, switches and deletes environments', async () => {
+      const w = await mountExplorer();
+      await createEnvironment(w, 'Dev', [['id', '1']]);
+      // A duplicate name is refused with a message.
+      await fillRows([
+        ['id', '1'],
+        ['id', '2'],
+      ]);
+      clickButton(dialog('Environments')!, 'Save');
+      await settle();
+      expect(dialog('Environments')!.querySelector('[role="alert"]')?.textContent).toContain('"id" is defined twice');
+      clickButton(dialog('Environments')!, 'Close');
+      await settle();
+
+      await createEnvironment(w, 'Prod', [['id', '2']]);
+      clickButton(dialog('Environments')!, 'Close');
+      await settle();
+      expect(await activeEnv(w)).toBe('Dev'); // still the first one
+      await chooseEnv(w, 'Prod');
+      expect(localStorage.getItem('graphiql:plugin:collections:active-environment')).not.toBeNull();
+
+      await type(variablesEditor(w), '{"id": "{{id}}"}');
+      await w.find('.execute-btn').trigger('click');
+      await settle();
+      expect(sent()[0]![0].variables).toEqual({ id: '2' });
+
+      // Delete the active one: asks once more, then no environment is active.
+      (envSection(w).querySelector('button[aria-label="Edit Prod"]') as HTMLElement).click();
+      await settle();
+      const box = dialog('Environments')!;
+      expect((box.querySelector('input[placeholder="Development"]') as HTMLInputElement).value).toBe('Prod');
+      clickButton(box, 'Delete');
+      await settle();
+      clickButton(box, 'Confirm delete');
+      await settle();
+      expect(await envRows(w)).toEqual(['*No environment', 'Dev']);
+    });
+
+    it('shows API and Environment sections; the environment one switches, collapses and resizes', async () => {
+      const w = await mountExplorer();
+      await createEnvironment(w, 'Dev', [['id', '1']]);
+      await createEnvironment(w, 'Prod', [['id', '2']]);
+      clickButton(dialog('Environments')!, 'Close');
+      await settle();
+      await openPanel(w);
+
+      const panel = w.element.querySelector('.gx-collections') as HTMLElement;
+      expect(panel.querySelector('section[aria-label="API"] strong')?.textContent).toBe('API');
+      const section = () => panel.querySelector('section[aria-label="Environment"]') as HTMLElement;
+      const rows = () =>
+        Array.from(section().querySelectorAll('.gx-env-row')).map(
+          b => `${b.getAttribute('aria-pressed') === 'true' ? '*' : ''}${b.querySelector('.gx-env-name')?.textContent}`,
+        );
+      expect(rows()).toEqual(['No environment', '*Dev', 'Prod']);
+
+      // Choosing in the section makes it the active environment.
+      Array.from(section().querySelectorAll<HTMLElement>('.gx-env-row'))
+        .find(b => b.textContent?.includes('Prod'))!
+        .click();
+      await settle();
+      expect(rows()).toEqual(['No environment', 'Dev', '*Prod']);
+      expect(await activeEnv(w)).toBe('Prod');
+
+      // The edit button opens the dialog on that environment; + opens a new one.
+      (section().querySelector('button[aria-label="Edit Dev"]') as HTMLElement).click();
+      await settle();
+      expect(
+        (dialog('Environments')!.querySelector('input[placeholder="Development"]') as HTMLInputElement).value,
+      ).toBe('Dev');
+      clickButton(dialog('Environments')!, 'Close');
+      await settle();
+      (section().querySelector('button[aria-label="New environment"]') as HTMLElement).click();
+      await settle();
+      expect((dialog('Environments')!.querySelector('select') as HTMLSelectElement).value).toBe('__new__');
+      clickButton(dialog('Environments')!, 'Close');
+      await settle();
+
+      // Collapse with the chevron: kept after a remount.
+      const layout = () => JSON.parse(localStorage.getItem('graphiql:plugin:collections:layout') ?? 'null');
+      (section().querySelector('button[aria-label="Hide environments"]') as HTMLElement).click();
+      await settle();
+      expect(section().querySelector('.gx-env-list')).toBeNull();
+      expect(layout()).toEqual({ height: 0.35, collapsed: true });
+      (section().querySelector('button[aria-label="Show environments"]') as HTMLElement).click();
+      await settle();
+
+      // Drag the bar: the panel is 500px high from y=100; moving the bar to y=400 leaves 200px (0.4).
+      vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue({
+        top: 100,
+        bottom: 600,
+        height: 500,
+        left: 0,
+        right: 300,
+        width: 300,
+        x: 0,
+        y: 100,
+        toJSON: () => ({}),
+      } as DOMRect);
+      const bar = section().querySelector('.gx-env-bar') as HTMLElement;
+      vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue({ top: 425 } as DOMRect);
+      const mouse = (target: EventTarget, type: string, clientY: number, buttons = 1) =>
+        target.dispatchEvent(new MouseEvent(type, { clientY, buttons, button: 0, bubbles: true, cancelable: true }));
+      mouse(bar, 'mousedown', 425);
+      mouse(document, 'mousemove', 400);
+      mouse(document, 'mouseup', 400, 0);
+      await settle();
+      expect(layout()).toEqual({ height: 0.4, collapsed: false });
+      expect(section().style.flex).toMatch(/^0 0 40(\.00)?%$/);
+
+      // Dragging it to the bottom collapses it.
+      mouse(bar, 'mousedown', 400);
+      mouse(document, 'mousemove', 590);
+      mouse(document, 'mouseup', 590, 0);
+      await settle();
+      expect(layout()).toEqual({ height: 0.4, collapsed: true });
+
+      // A remount keeps the layout.
+      unmount!();
+      const again = await mountExplorer();
+      await openPanel(again);
+      const s2 = again.element.querySelector('section[aria-label="Environment"]') as HTMLElement;
+      expect(s2.querySelector('button[aria-label="Show environments"]')).not.toBeNull();
+      (s2.querySelector('button[aria-label="Show environments"]') as HTMLElement).click();
+      await settle();
+      expect(s2.style.flex).toMatch(/^0 0 40(\.00)?%$/);
+    });
+
+    it('stores a value from the response in the active environment (post-response rule)', async () => {
+      const w = await mountExplorer();
+      await createEnvironment(w, 'Dev', [['host', 'dev']]);
+      clickButton(dialog('Environments')!, 'Close');
+      await settle();
+      await openPanel(w);
+
+      // The button sits in the toolbar while the panel is open and edits the active tab's rules.
+      await w
+        .find('.graphiql-toolbar button[aria-label="Post-response: store values in the environment"]')
+        .trigger('click');
+      await settle();
+      const box = dialog('Post-response')!;
+      expect(box).not.toBeNull();
+      await change(box.querySelector('input[aria-label="Variable"]') as HTMLInputElement, 'token');
+      await change(box.querySelector('input[aria-label="Response path"]') as HTMLInputElement, 'data..login');
+      clickButton(box, 'Apply');
+      await settle();
+      expect(box.querySelector('[role="alert"]')?.textContent).toContain('not a valid response path');
+      await change(box.querySelector('input[aria-label="Response path"]') as HTMLInputElement, 'data.login.token');
+      clickButton(box, 'Apply');
+      await settle();
+      expect(dialog('Post-response')).toBeNull();
+
+      // Login: the token lands in the environment, as a secret (the box was checked by default).
+      nextResult = { data: { login: { token: 'tok-123' } } };
+      await type(queryEditor(w), 'mutation Login { login }');
+      await w.find('.execute-btn').trigger('click');
+      await settle();
+      const notices = Array.from(w.element.querySelectorAll('.graphiql-notice'))
+        .map(n => n.textContent)
+        .join(' ');
+      expect(notices).toContain('Stored {{token}} in "Dev".');
+      expect(notices).not.toContain('tok-123');
+      const data = localStorage.getItem('graphiql:plugin:collections:local-data')!;
+      expect(data).toContain('"key":"token"');
+      expect(data).not.toContain('tok-123');
+      expect(localStorage.getItem('graphiql:plugin:collections:secret-values')).toContain('tok-123');
+
+      // The rule is saved with the request.
+      await pressCtrlS(w);
+      clickButton(dialog('Save request')!, 'Save');
+      await settle();
+      expect(storedData()!.nodes[1]!.request).toMatchObject({
+        captures: [{ variable: 'token', path: 'data.login.token', secret: true }],
+      });
+
+      // Another request uses the token.
+      nextResult = { data: { books: 'ok' } };
+      await w.find('.graphiql-tab-add').trigger('click');
+      await settle();
+      await type(headerEditor(w), '{"Authorization": "Bearer {{token}}"}');
+      await w.find('.execute-btn').trigger('click');
+      await settle();
+      const calls = sent();
+      expect(calls[calls.length - 1]![1]?.headers).toMatchObject({ Authorization: 'Bearer tok-123' });
+    });
+
+    it('reports a missing path and a missing environment', async () => {
+      const w = await mountExplorer();
+      await openPanel(w);
+      await w
+        .find('.graphiql-toolbar button[aria-label="Post-response: store values in the environment"]')
+        .trigger('click');
+      await settle();
+      const box = dialog('Post-response')!;
+      await change(box.querySelector('input[aria-label="Variable"]') as HTMLInputElement, 'token');
+      await change(box.querySelector('input[aria-label="Response path"]') as HTMLInputElement, 'data.login.token');
+      clickButton(box, 'Apply');
+      await settle();
+
+      await w.find('.execute-btn').trigger('click');
+      await settle();
+      expect(w.element.querySelector('.graphiql-notice')?.textContent).toContain(
+        'no environment is selected, so {{token}} was not stored',
+      );
+
+      await createEnvironment(w, 'Dev', [['host', 'dev']]);
+      clickButton(dialog('Environments')!, 'Close');
+      await settle();
+      await w.find('.execute-btn').trigger('click');
+      await settle();
+      expect(
+        Array.from(w.element.querySelectorAll('.graphiql-notice'))
+          .map(n => n.textContent)
+          .join(' '),
+      ).toContain('Not in the response: data.login.token.');
+    });
   });
 });

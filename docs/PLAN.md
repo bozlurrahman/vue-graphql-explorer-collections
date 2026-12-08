@@ -208,8 +208,40 @@ Parsed in the browser, saved through the adapter (`/import` on the server for on
     search, `url` isolation) and the 5 component tests on Vue 2.7; build; both playgrounds in headless Chrome
     (save dialog, tree, dot after an edit, dot gone after Ctrl+S, tree after a reload): no console warnings.
   - Found: the plugin icon looked like the explorer's own folder icon; now a bookmark.
-- [ ] **COL-04 Environments.** Picker, editor dialog, `{{name}}` in variables and headers, unknown-name stop, secret
+- [x] **COL-04 Environments.** Done 2026-12-07. Picker, editor dialog, `{{name}}` in variables and headers, unknown-name stop, secret
   values only in the browser.
+  - Done: `src/shared/placeholders.ts` (names, fill, deep fill of parsed JSON string values, placeholder-only
+    check). Adapter methods `listEnvironments`, `createEnvironment`, `updateEnvironment`, `removeEnvironment`
+    (version checks like nodes); the local adapter blanks secret values itself as well. `src/browser/environments.ts`:
+    list, active environment (`api.storage` key `active-environment`), secret values (key `secret-values`, by
+    environment id), and the `onBeforeRequest` hook. Header item `EnvironmentDialog.vue`: the "Environments" dialog (switch,
+    new, rename, rows with secret flag, delete with a second click, duplicate and invalid names refused). A new environment becomes active when none is.
+  - Found: saving dropped `"Authorization": "Bearer {{token}}"`, the very header the save dialog suggests. Now a
+    credential header whose value is only placeholders (optionally after `Bearer`, `Basic`, `Token`, `Digest`,
+    `ApiKey` or `JWT`) is saved; literal values are still dropped. The explorer itself still drops such headers from
+    its stored tabs and history (core EXP-06 rule), so after a page reload an open tab loses the header; the saved
+    request keeps it. Possible core change later.
+  - Placeholders go inside JSON strings (`{"id": "{{id}}"}`): the explorer parses the variables before plugin hooks
+    run, so an unquoted placeholder is a JSON error. Values are filled in as strings.
+  - Owner, 2026-12-07: the panel has two sections, "API" (tree) above and "Environment" below, the lower one
+    resizable and collapsible like the editor's Variables/Headers bar, with its size kept. Done in
+    `EnvironmentSection.vue` (mouse drag on the header bar, collapse below 60px or with the chevron, double click
+    resets; `api.storage` key `layout`: `{ height: share of the panel, collapsed }`). A drag that ends collapsed keeps
+    the height from before the drag. Owner, 2026-12-07: the picker next to the tabs is removed; environments are chosen in the panel section only.
+  - Owner, 2026-12-07: "post script" to put a login token into the environment. Built as post-response **rules**
+    (variable, response path, secret flag), not JavaScript: saved requests are shared with the team (COL-05), so a
+    script would run a teammate's code in every browser with that user's credentials, and hosts with a CSP without
+    `unsafe-eval` could not run it. `SavedRequest.captures`, kept in tab `meta` before the save (the unsaved dot
+    counts them). `src/shared/response-path.ts` (`data.items[0].id`, own properties only). Toolbar item
+    "Post-response" and `CapturesDialog.vue`. The tab is the one active when the request started
+    (`onBeforeRequest`), not when the response came. An existing variable keeps its secret flag; secret values go to
+    this browser only. Demo server: `login` and `me`. A JavaScript sandbox (sandboxed iframe) stays possible later if
+    rules are not enough.
+  - Checked: lint, typecheck, 32 tests on Vue 3 (7 placeholder and header tests, environment adapter test, 3
+    environment component tests: fill and secret storage, the three stop cases, edit/switch/delete, the two
+    sections with collapse, drag and kept layout, 2 post-response tests, 3 response path tests) and 12 component
+    tests on Vue 2.7; login then `me` with `Bearer {{token}}` in both playgrounds; build; both playgrounds in headless Chrome (dialog, picker, secret not in the collections
+    data): no console warnings.
 - [ ] **COL-05 Server entry.** Handler, validation, `authorize` required, SQLite store, migrations, HTTP adapter,
   `409 Conflict` flow in the panel. Demo server uses it. **First release `0.1.0`** (CI publish with provenance, like
   core EXP-10).
@@ -223,6 +255,44 @@ Parsed in the browser, saved through the adapter (`/import` on the server for on
 - [ ] **COL-10 Docs.** README (install, browser and server usage, every option, adapters, database URLs, security
   notes), "How it uses the plugin API" section as an example for other plugin authors. The core README lists this
   package as the official example plugin (owner, 2026-12-07).
+
+- [ ] **COL-11 Post-response scripts, Postman style.** Planned 2026-12-07 (owner: "like Postman's post script, to
+  store values in the environment"). The post-response rules of COL-04 stay as the no-code way; scripts add the
+  Postman way, so Postman users and imported collections (COL-07) work as they expect:
+  ```js
+  const body = pm.response.json();
+  pm.environment.set('token', body.data.login.token);
+  ```
+  - **Where it is written.** A "Scripts" tab next to Variables and Headers under the query editor, like Postman's
+    Scripts tab (Post-response). Needs a core addition first: `api.ui.addEditorTool({ id, title, component })` in
+    plugin API version 1 (additive, core release `0.3.0-beta.3` or later). Until then: the Post-response dialog gets
+    a second mode, "Script", with a code text area. The script is stored with the request (`SavedRequest.script`,
+    `{ postResponse: string }`) and in tab `meta` before the save, like the rules.
+  - **Where it runs: never in the page.** Each run creates a sandboxed iframe (`sandbox="allow-scripts"`, no
+    `allow-same-origin`), so the script has an opaque origin: no access to the explorer's page, cookies,
+    `localStorage`, host headers or the DOM. The iframe document carries its own CSP (`default-src 'none';
+    script-src 'unsafe-inline'`), which also blocks `fetch`, so the script cannot send data anywhere. Input and
+    output go through `postMessage`; the iframe is removed after the run, and after a time limit (1 s) when the script
+    does not finish (endless loops). No `eval` in the explorer's own page, so a host CSP without `unsafe-eval` keeps
+    working; a host CSP must allow the sandboxed frame (`frame-src` for the `blob:` or `about:srcdoc` document). When
+    the frame cannot start, the notice says so and the rules still work.
+  - **`pm` subset** (what the script sees): `pm.response.json()`, `pm.response.text()`,
+    `pm.response.responseTime`; `pm.environment.get/set/unset/has` (the active environment; `set` of a new name
+    creates a secret variable, like the rules); `pm.variables.get` (same values); `pm.info.requestName`. Later, if
+    asked: `pm.test` and `pm.expect` with a pass/fail list in the response pane; pre-request scripts. Anything else in
+    `pm` throws "not supported here" with the name, so an imported Postman script fails loudly, not silently.
+  - **Applying the result.** The frame answers with the list of changes; the plugin applies them like the rules
+    (secret values only in this browser, one adapter update). The notice names the changed variables, never values.
+    `console.log` in the script goes to a short "Script output" list in the Post-response dialog, not to the browser
+    console and never to the server.
+  - **Shared workspaces.** A script saved by a teammate runs in your browser on your responses. The sandbox keeps it
+    away from the page and the network; it still sees the response and the environment values, as in Postman. The
+    first run of a script you did not write yourself (the server stores who saved it, COL-05) asks once per
+    script version. Owners can switch scripts off: `createCollectionsPlugin({ scripts: false })`.
+  - **Import (COL-07).** Postman `event[].listen === 'test'` (post-response) scripts are kept as scripts. Simple ones
+    (`pm.environment.set(name, pm.response.json().a.b)` only) become rules, so they also run where scripts are off.
+  - Tests: the sandbox in a real browser (headless Chrome in CI; happy-dom has no iframe sandbox), time limit,
+    blocked `fetch`, unsupported `pm` member message, secret handling; component tests with a fake runner.
 
 Each step: lint, typecheck, tests on Vue 3 and Vue 2.7, server tests, both playgrounds in headless Chrome, CHANGELOG.
 
@@ -250,10 +320,11 @@ Then update the status table below.
 | COL-01 | Repository and scaffold | done 2026-12-07 (`12039e1`) |
 | COL-02 | Playgrounds and demo server | done 2026-12-07 (collections handler in the demo server with COL-05) |
 | COL-03 | Local adapter, panel, save and open | done 2026-12-07 |
-| COL-04 | Environments                                      | planned 2026-12-07                                         |
+| COL-04 | Environments | done 2026-12-07 |
 | COL-05 | Server entry, SQLite, HTTP adapter; release 0.1.0 | planned 2026-12-07                                         |
 | COL-06 | PostgreSQL, MySQL/MariaDB, MongoDB stores         | planned 2026-12-07                                         |
 | COL-07 | Postman and Insomnia import; export               | planned 2026-12-07                                         |
 | COL-08 | Drag and drop                                     | planned 2026-12-07; in 1.0                                 |
 | COL-09 | intelli-app-operations integration                | planned 2026-12-07; tracked there                          |
 | COL-10 | Docs                                              | planned 2026-12-07                                         |
+| COL-11 | Post-response scripts (Postman style), sandboxed  | planned 2026-12-07; needs core `ui.addEditorTool`          |

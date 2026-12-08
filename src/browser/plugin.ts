@@ -1,6 +1,8 @@
 // `createCollectionsPlugin`: the plugin a host passes in `<GraphqlExplorer :plugins>`.
 import { defineExplorerPlugin, type ExplorerPlugin } from 'vue-graphql-explorer/plugin';
 import CollectionsPanel from './components/CollectionsPanel.vue';
+import CapturesDialog from './components/CapturesDialog.vue';
+import EnvironmentDialog from './components/EnvironmentDialog.vue';
 import SaveDialog from './components/SaveDialog.vue';
 import { createLocalAdapter } from './adapters/local';
 import type { CollectionsAdapter } from './adapters/types';
@@ -27,6 +29,13 @@ const saveIcon =
   '<path d="M7.5 3.5v5h8v-5M7.5 20.5v-6.5h9v6.5"/>' +
   '</svg>';
 
+// Arrow out of a document into a box: values from the response go into the environment.
+const capturesIcon =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">' +
+  '<path d="M14 3.5H6.5a1 1 0 0 0-1 1v15a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V8L14 3.5z"/>' +
+  '<path d="M9 13h6M12.5 10.5 15 13l-2.5 2.5"/>' +
+  '</svg>';
+
 export function createCollectionsPlugin(options: CollectionsPluginOptions): ExplorerPlugin {
   const hasUrl = typeof options?.url === 'string' && options.url.trim() !== '';
   const isLocal = options?.storage === 'local';
@@ -51,13 +60,29 @@ export function createCollectionsPlugin(options: CollectionsPluginOptions): Expl
       const adapter = hasAdapter ? options.adapter! : createLocalAdapter(api.storage);
       const state = createCollectionsState(api, adapter);
       void state.load();
+      api.ui.addHeaderItem(EnvironmentDialog);
       api.ui.addHeaderItem(SaveDialog);
+      api.ui.addHeaderItem(CapturesDialog);
+      // `{{name}}` in variables and headers, from the active environment.
+      api.requests.onBeforeRequest(request => {
+        state.requestStarted();
+        return state.environments.fillRequest(request);
+      });
+      // Post-response rules: store values from the response in the active environment.
+      api.requests.onAfterResponse(response => void state.applyCaptures(response));
       // Save button after the Execute button, while the Collections panel is open. Ctrl+S works always.
       api.ui.addToolbarItem({
         id: 'save',
         title: 'Save request (Ctrl+S)',
         icon: saveIcon,
         run: () => void state.requestSave(),
+        visible: () => api.ui.visiblePanel === 'collections',
+      });
+      api.ui.addToolbarItem({
+        id: 'post-response',
+        title: 'Post-response: store values in the environment',
+        icon: capturesIcon,
+        run: () => state.editCaptures(),
         visible: () => api.ui.visiblePanel === 'collections',
       });
       api.ui.addCommand({ id: 'save', title: 'Save request', keys: 'Ctrl+S', run: () => void state.requestSave() });
