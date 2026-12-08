@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GraphqlExplorer } from 'vue-graphql-explorer';
 import { flushPromises, mountComponent, vueMajor } from '#mount';
 import { createCollectionsPlugin } from '../../src/index';
+import { createCollectionsHandler, createStore, type CollectionStore } from '../../src/server/index';
+import { handlerFetch } from '../server/handler-fetch';
 
 const introspection = {
   data: {
@@ -69,9 +71,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function mountExplorer(plugin = createCollectionsPlugin({ storage: 'local' })) {
+async function mountExplorer(plugin = createCollectionsPlugin({ storage: 'local' }), headers?: Record<string, string>) {
   const mounted = mountComponent(GraphqlExplorer, {
     url: '/graphql',
+    ...(headers ? { headers } : {}),
     fetcher: (lastFetcher = fetcher()),
     defaultQuery: 'query Books { books }',
     plugins: [plugin],
@@ -292,13 +295,79 @@ describe(`collections plugin on Vue ${vueMajor}`, () => {
     expect(treeLabels(w)).toEqual(['Admin', 'Old']);
   });
 
-  it('switches off on its own when the server url is used before 0.1.0', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const w = await mountExplorer(createCollectionsPlugin({ url: '/explorer-collections' }));
-    await w.find('button[aria-label="Collections"]').trigger('click');
-    await settle();
-    expect(w.find('.graphiql-plugin-error').text()).toContain('Server storage');
-    expect(w.find('.graphiql-toolbar button[aria-label="Save request (Ctrl+S)"]').exists()).toBe(false);
+  describe('server storage (url)', () => {
+    let store: CollectionStore;
+    let seen: (string | undefined)[];
+    beforeEach(async () => {
+      store = await createStore('sqlite::memory:');
+      seen = [];
+      const handler = createCollectionsHandler({
+        store,
+        basePath: '/explorer-collections',
+        authorize: req => {
+          seen.push(req.headers['x-host-auth'] as string | undefined);
+          return req.headers['x-host-auth'] === 'yes';
+        },
+      });
+      vi.stubGlobal('fetch', handlerFetch(handler));
+    });
+    afterEach(async () => {
+      vi.unstubAllGlobals();
+      await store.close();
+    });
+
+    it('saves through the server handler with the host headers, and resolves a conflict', async () => {
+      const w = await mountExplorer(createCollectionsPlugin({ url: '/explorer-collections/' }), {
+        'x-host-auth': 'yes',
+      });
+      const [workspace] = await store.listWorkspaces();
+      await type(headerEditor(w), '{"Authorization": "Bearer secret", "X-Tenant": "a"}');
+      await pressCtrlS(w);
+      clickButton(dialog('Save request')!, 'Save');
+      await settle();
+      expect(seen.length).toBeGreaterThan(0);
+      expect(seen.every(v => v === 'yes')).toBe(true);
+      const saved = (await store.listNodes(workspace!.id)).find(n => n.kind === 'request')!;
+      expect(saved.request!.headers).not.toContain('secret');
+
+      // A teammate saves the same request; Ctrl+S here then asks.
+      await store.updateNode(saved.id, saved.version, { request: { ...saved.request!, query: '{ theirs }' } });
+      await type(queryEditor(w), 'query Mine { books }');
+      await pressCtrlS(w);
+      const conflictDialog = dialog('Changed elsewhere')!;
+      expect(conflictDialog.textContent).toContain('Someone else saved "Books"');
+      clickButton(conflictDialog, 'Overwrite');
+      await settle();
+      expect((await store.getNode(saved.id))!.request!.query).toBe('query Mine { books }');
+      expect((await store.getNode(saved.id))!.version).toBe(3);
+
+      // Load the saved version instead.
+      const now = (await store.getNode(saved.id))!;
+      await store.updateNode(now.id, now.version, { request: { ...now.request!, query: '{ theirs }' } });
+      await type(queryEditor(w), 'query Mine2 { books }');
+      await pressCtrlS(w);
+      clickButton(dialog('Changed elsewhere')!, 'Load saved version');
+      await settle();
+      expect(queryEditor(w).value).toBe('{ theirs }');
+
+      // Deleted meanwhile: save as new.
+      const last = (await store.getNode(saved.id))!;
+      await store.removeNode(last.id, last.version);
+      await type(queryEditor(w), 'query Again { books }');
+      await pressCtrlS(w);
+      clickButton(dialog('Deleted elsewhere')!, 'Save as new…');
+      await settle();
+      expect(dialog('Save request')).not.toBeNull();
+    });
+
+    it('says so when the server allows no workspace', async () => {
+      const w = await mountExplorer(createCollectionsPlugin({ url: '/explorer-collections' }), {
+        'x-host-auth': 'no',
+      });
+      await openPanel(w);
+      await settle();
+      expect(w.find('.gx-error').text()).toBe('No collections workspace is open to you.');
+    });
   });
 
   describe('environments', () => {

@@ -245,6 +245,29 @@ Parsed in the browser, saved through the adapter (`/import` on the server for on
 - [ ] **COL-05 Server entry.** Handler, validation, `authorize` required, SQLite store, migrations, HTTP adapter,
   `409 Conflict` flow in the panel. Demo server uses it. **First release `0.1.0`** (CI publish with provenance, like
   core EXP-10).
+  - Built 2026-12-08 (release open): `src/server/handler.ts` (routes in its header comment; `authorize` per
+    workspace and action, `write` with `null` only for a new workspace; the workspace list is filtered by `read`;
+    writes need `content-type: application/json`, so a cross-site form cannot post; body limit; a body parser's
+    `req.body` is used; unknown routes go to `next`; unexpected errors go to `next(err)` or a generic 500, never
+    logged). `src/server/validate.ts` (sizes, names, tree rules: collections at the top, no item under a request,
+    no move into itself, parent in the same workspace). The server removes credential headers again
+    (`src/shared/credentials.ts`, the core's rule copied, since `/server` cannot import the explorer) and blanks
+    secret values. `CollectionStore` with `StoreConflictError`; UUID v7 ids. SQLite store on `better-sqlite3`
+    (optional peer): `gx_schema`, `gx_workspaces`, `gx_nodes`, `gx_environments`; version check in the `UPDATE`;
+    the first migration adds the workspace "Team collections"; a newer schema refuses to open. `createStore(url)`:
+    `sqlite:` now, `postgres:`/`mysql:`/`mongodb:` say "not available yet" (COL-06), errors name only the scheme.
+    Browser: `createHttpAdapter` (host headers from `api.host.getHeaders()`), `{ url }` uses it; a 409 becomes
+    `ConflictError`. `ConflictDialog.vue`: Ctrl+S over a newer change offers Overwrite or Load saved version; a
+    deleted request offers Save as new. No workspace allowed: the panel says so. Demo server mounts the handler at
+    `/collections` (SQLite in memory, `GX_DATABASE_URL` for a file); playgrounds use `{ url: '/collections' }`
+    (`DEMO_SERVER` when the demo server runs on another port).
+  - Checked: lint, typecheck, 48 tests on Vue 3 (contract suite on SQLite, 3 SQLite tests, 9 handler tests over
+    real `node:http`, 2 component tests through the handler: host headers reach `authorize`, credential header not
+    stored, overwrite, load saved version, deleted then save as new, no workspace) and 13 on Vue 2.7; build; both
+    playgrounds in headless Chrome against the demo server (save, conflict dialog, overwrite): no console warnings.
+  - Open before `0.1.0`: core `0.3.0-beta.2` (`ui.addToolbarItem`, `ui.visiblePanel`) is tagged but not on npm
+    (`next` is still beta.1), so the peer range must move to `^0.3.0-beta.2` once it is published; then the CI
+    publish of `0.1.0` (owner's go).
 - [ ] **COL-06 More databases.** PostgreSQL and MySQL/MariaDB (Knex) and MongoDB stores. CI runs the contract suite
   against service containers (postgres, mariadb, mongo).
 - [ ] **COL-07 Import and export.** Postman v2.1, Insomnia v4, own JSON format; skip summary.
@@ -320,8 +343,8 @@ Then update the status table below.
 | COL-01 | Repository and scaffold | done 2026-12-07 (`12039e1`) |
 | COL-02 | Playgrounds and demo server | done 2026-12-07 (collections handler in the demo server with COL-05) |
 | COL-03 | Local adapter, panel, save and open | done 2026-12-07 |
-| COL-04 | Environments | done 2026-12-07 |
-| COL-05 | Server entry, SQLite, HTTP adapter; release 0.1.0 | planned 2026-12-07                                         |
+| COL-04 | Environments | done 2026-12-07 (`043d5e6`) |
+| COL-05 | Server entry, SQLite, HTTP adapter; release 0.1.0 | built 2026-12-08; release 0.1.0 waits for core 0.3.0-beta.2 on npm |
 | COL-06 | PostgreSQL, MySQL/MariaDB, MongoDB stores         | planned 2026-12-07                                         |
 | COL-07 | Postman and Insomnia import; export               | planned 2026-12-07                                         |
 | COL-08 | Drag and drop                                     | planned 2026-12-07; in 1.0                                 |

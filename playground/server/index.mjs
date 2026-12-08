@@ -2,13 +2,22 @@
 //
 //   npm run playground:server          # http://localhost:4100/graphql (PORT=... to change)
 //
-// HTTP POST /graphql only (no subscriptions). Everything is in memory and resets on restart. The collections
-// handler (server entry) is mounted here once it exists (COL-05). Uses only the root dev dependencies.
+// HTTP POST /graphql only (no subscriptions), plus the collections handler (this repository's server entry, from
+// `dist/server`: run `npm run build` first) at /collections. Everything is in memory and resets on restart;
+// GX_DATABASE_URL=sqlite:./collections.db keeps the collections in a file. Uses only the root dev dependencies.
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { buildSchema, graphql } from 'graphql';
+import { createCollectionsHandler, createStore } from '../../dist/server/index.js';
 
 const PORT = Number(process.env.PORT ?? 4100);
+
+// Demo only: everyone may read and write. A real host checks its own session here.
+const collections = createCollectionsHandler({
+  store: createStore(process.env.GX_DATABASE_URL ?? 'sqlite::memory:'),
+  authorize: () => true,
+  basePath: '/collections',
+});
 
 const schema = buildSchema(`
   """A book in the demo library."""
@@ -79,10 +88,12 @@ const rootValue = {
 const server = createServer(async (req, res) => {
   res.setHeader('access-control-allow-origin', '*');
   res.setHeader('access-control-allow-headers', '*');
+  res.setHeader('access-control-allow-methods', 'GET, POST, PATCH, DELETE, OPTIONS');
   if (req.method === 'OPTIONS') return res.end();
+  if (req.url === '/collections' || req.url?.startsWith('/collections/')) return collections(req, res);
   if (req.url?.split('?')[0] !== '/graphql' || req.method !== 'POST') {
     res.statusCode = 404;
-    return res.end('POST /graphql');
+    return res.end('POST /graphql, /collections');
   }
   let body = '';
   for await (const chunk of req) {
@@ -108,4 +119,8 @@ const server = createServer(async (req, res) => {
   res.end(JSON.stringify(result));
 });
 
-server.listen(PORT, () => console.log(`Demo GraphQL server: http://localhost:${PORT}/graphql`));
+server.listen(PORT, () =>
+  console.log(
+    `Demo GraphQL server: http://localhost:${PORT}/graphql, collections: http://localhost:${PORT}/collections`,
+  ),
+);

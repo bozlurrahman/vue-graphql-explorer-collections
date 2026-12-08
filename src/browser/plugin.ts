@@ -2,14 +2,16 @@
 import { defineExplorerPlugin, type ExplorerPlugin } from 'vue-graphql-explorer/plugin';
 import CollectionsPanel from './components/CollectionsPanel.vue';
 import CapturesDialog from './components/CapturesDialog.vue';
+import ConflictDialog from './components/ConflictDialog.vue';
 import EnvironmentDialog from './components/EnvironmentDialog.vue';
 import SaveDialog from './components/SaveDialog.vue';
+import { createHttpAdapter } from './adapters/http';
 import { createLocalAdapter } from './adapters/local';
 import type { CollectionsAdapter } from './adapters/types';
 import { createCollectionsState } from './state';
 
 export type CollectionsPluginOptions =
-  /** Shared collections through the server entry mounted at this URL (same origin or CORS). Comes with 0.1.0. */
+  /** Shared collections through the server entry mounted at this URL (same origin, or CORS). */
   | { url: string; storage?: never; adapter?: never }
   /** One browser only, in the explorer's localStorage. For trying it out and for tests. */
   | { storage: 'local'; url?: never; adapter?: never }
@@ -53,16 +55,17 @@ export function createCollectionsPlugin(options: CollectionsPluginOptions): Expl
     apiVersion: 1,
     panel: CollectionsPanel,
     setup(api) {
-      if (hasUrl) {
-        // The server entry and its HTTP adapter come in 0.1.0 (COL-05). Throwing switches only this plugin off.
-        throw new Error("Server storage (`url`) is not available yet. Use `{ storage: 'local' }` for now.");
-      }
-      const adapter = hasAdapter ? options.adapter! : createLocalAdapter(api.storage);
+      const adapter = hasUrl
+        ? createHttpAdapter({ url: options.url!, getHeaders: () => api.host.getHeaders() })
+        : hasAdapter
+          ? options.adapter!
+          : createLocalAdapter(api.storage);
       const state = createCollectionsState(api, adapter);
       void state.load();
       api.ui.addHeaderItem(EnvironmentDialog);
       api.ui.addHeaderItem(SaveDialog);
       api.ui.addHeaderItem(CapturesDialog);
+      api.ui.addHeaderItem(ConflictDialog);
       // `{{name}}` in variables and headers, from the active environment.
       api.requests.onBeforeRequest(request => {
         state.requestStarted();

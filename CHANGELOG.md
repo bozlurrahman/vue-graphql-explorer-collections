@@ -17,7 +17,16 @@ contain breaking changes; they are listed under **Breaking**.
 - A dot on the tab title while the tab differs from its saved request.
 - Opening a saved request focuses the tab that already holds it, or opens a new tab.
 - Local storage adapter (`createCollectionsPlugin({ storage: 'local' })`) and the `CollectionsAdapter` interface
-  for a host's own storage (`{ adapter }`). The server adapter (`{ url }`) comes with the server entry.
+  for a host's own storage (`{ adapter }`).
+- Server entry `vue-graphql-explorer-collections/server`: `createCollectionsHandler({ store, authorize, basePath,
+maxBodyBytes })` (JSON REST for workspaces, nodes and environments; `authorize` required; input and size checks;
+  JSON-only writes; credential headers and secret values removed on the server too; never logs) and
+  `createStore(url)` with the SQLite store (`sqlite:`, optional peer dependency `better-sqlite3`; `gx_` tables,
+  migrations, refuses a newer schema). `CollectionStore` interface for other databases.
+- Server storage in the browser: `createCollectionsPlugin({ url })` (HTTP adapter, sends the explorer's `headers`)
+  and `createHttpAdapter`. A save over someone else's newer change asks: overwrite, load the saved version, or, when
+  the request was deleted, save it as new.
+- Demo server: the collections handler at `/collections`; the playgrounds use it.
 - Environments: the Environment section of the Collections panel and an editor dialog (name, variables, secret
   flag). `{{name}}` in the variables and headers editors is replaced with the active environment's value before the
   request is sent; the query text is not touched. A name the environment does not define, a secret with no value in this browser, or a

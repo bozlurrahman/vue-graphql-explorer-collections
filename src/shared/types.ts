@@ -67,3 +67,35 @@ export interface Environment {
   variables: EnvironmentVariable[];
   version: number;
 }
+
+// Inputs of the adapter and store methods.
+
+export interface NewNode {
+  workspaceId: string;
+  parentId: string | null;
+  kind: NodeKind;
+  name: string;
+  /** Default: after the last sibling. */
+  position?: number;
+  request?: SavedRequest;
+}
+
+export interface NodeChanges {
+  name?: string;
+  parentId?: string | null;
+  position?: number;
+  request?: SavedRequest;
+}
+
+export interface NewEnvironment {
+  workspaceId: string;
+  name: string;
+  /** Secret variables come with an empty value: their values stay in the browser. */
+  variables: EnvironmentVariable[];
+}
+
+export interface EnvironmentChanges {
+  name?: string;
+  /** Replaces the whole list. Secret variables come with an empty value. */
+  variables?: EnvironmentVariable[];
+}

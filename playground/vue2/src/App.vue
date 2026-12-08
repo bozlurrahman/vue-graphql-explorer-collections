@@ -15,8 +15,9 @@
 import { GraphqlExplorer } from 'vue-graphql-explorer/vue2';
 import { createCollectionsPlugin } from 'vue-graphql-explorer-collections/vue2';
 
-// Local storage for now; the server adapter (`url`) comes with 0.1.0 (COL-05).
-const plugins = [createCollectionsPlugin({ storage: 'local' })];
+// Shared collections on the demo server (proxied, see vite.config.ts). `{ storage: 'local' }` keeps them in this
+// browser instead.
+const plugins = [createCollectionsPlugin({ url: '/collections' })];
 
 // Host headers: a real host passes its token here. The plugin never stores them.
 const headers = () => ({ 'x-playground': 'vue2' });

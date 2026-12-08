@@ -29,7 +29,9 @@ npm run playground   # demo GraphQL server on :4100 + Vue 3 playground; `npm run
 ```
 
 The playgrounds use the published `vue-graphql-explorer` and this repository's build (run `npm run build` after a
-change). The demo server answers `POST /graphql` with a small books API and keeps nothing between restarts.
+change). The demo server answers `POST /graphql` with a small books API and serves the collections handler at
+`/collections` (from `dist/server`, on SQLite in memory). It keeps nothing between restarts. `PORT=4101` runs it
+elsewhere; start the playground with `DEMO_SERVER=http://localhost:4101` then.
 
 ## Project layout
 

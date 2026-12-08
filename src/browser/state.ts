@@ -129,6 +129,11 @@ export function createCollectionsState(api: ExplorerPluginApi, adapter: Collecti
   const selected = ref<string | null>(null);
   /** The save dialog (header item) for a tab that has no saved request yet. */
   const saveDialog = reactive({ open: false, tabId: null as string | null, credentialsRemoved: false });
+  /**
+   * Ctrl+S on a request that someone else changed (`current`) or deleted (`current` null) since this browser loaded
+   * it. The conflict dialog offers overwrite or the saved version (deleted: save as a new request).
+   */
+  const conflict = reactive({ open: false, tabId: null as string | null, current: null as CollectionNode | null });
 
   const byId = computed(() => new Map(nodes.value.map(n => [n.id, n])));
   const childrenOf = computed(() => {
@@ -201,7 +206,7 @@ export function createCollectionsState(api: ExplorerPluginApi, adapter: Collecti
       return await action();
     } catch (e) {
       if (e instanceof ConflictError) {
-        // Someone else changed it: show the stored state. (Reload or overwrite choices come with the server, COL-05.)
+        // Someone else changed it: show the stored state. (Ctrl+S on a request opens the conflict dialog instead.)
         api.ui.notify(`${e.message} Showing the saved version.`, 'error');
         await load();
       } else {
@@ -223,7 +228,8 @@ export function createCollectionsState(api: ExplorerPluginApi, adapter: Collecti
       }
       nodes.value = workspaceId.value ? await adapter.listNodes(workspaceId.value) : [];
       await environments.load();
-      error.value = null;
+      // The server lists only the workspaces `authorize` allows.
+      error.value = workspaceId.value ? null : 'No collections workspace is open to you.';
     } catch (e) {
       error.value = errorText(e);
     } finally {
@@ -324,17 +330,68 @@ export function createCollectionsState(api: ExplorerPluginApi, adapter: Collecti
     const meta = tabMeta(tab);
     const node = meta ? byId.value.get(meta.nodeId) : undefined;
     if (node?.request) {
-      const request = requestFromTab(tab, node.request.description);
-      const updated = await run(() => adapter.updateNode(node.id, node.version, { request }));
-      if (updated) {
-        replace(updated);
-        api.ui.notify(credentialNote(tab, `Saved "${updated.name}".`));
-      }
+      await saveInPlace(tab, node);
       return;
     }
+    openSaveDialog(tab);
+  }
+
+  function openSaveDialog(tab: PluginTab) {
     saveDialog.tabId = tab.id;
     saveDialog.credentialsRemoved = hasCredentials(tab);
     saveDialog.open = true;
+  }
+
+  /** Updates `node` with the tab's request. A version conflict opens the conflict dialog. */
+  async function saveInPlace(tab: PluginTab, node: CollectionNode) {
+    const request = requestFromTab(tab, node.request?.description ?? '');
+    error.value = null;
+    try {
+      const updated = await adapter.updateNode(node.id, node.version, { request });
+      replace(updated);
+      api.ui.notify(credentialNote(tab, `Saved "${updated.name}".`));
+      return true;
+    } catch (e) {
+      if (e instanceof ConflictError) {
+        const current = (e.current as CollectionNode | null) ?? null;
+        if (current) replace(current);
+        else nodes.value = nodes.value.filter(n => n.id !== node.id);
+        conflict.tabId = tab.id;
+        conflict.current = current;
+        conflict.open = true;
+      } else {
+        error.value = errorText(e);
+        api.ui.notify(errorText(e), 'error');
+      }
+      return false;
+    }
+  }
+
+  /** Conflict dialog: `overwrite` saves this tab over the other change; `discard` loads the saved version into the
+   * tab; `saveAsNew` (when it was deleted) opens the save dialog. */
+  async function resolveConflict(choice: 'overwrite' | 'discard' | 'saveAsNew' | 'cancel') {
+    const tab = api.tabs.list.find(t => t.id === conflict.tabId);
+    const current = conflict.current;
+    conflict.open = false;
+    conflict.tabId = null;
+    conflict.current = null;
+    if (!tab || choice === 'cancel') return;
+    if (choice === 'saveAsNew') {
+      openSaveDialog(tab);
+      return;
+    }
+    if (!current?.request) return;
+    if (choice === 'overwrite') {
+      await saveInPlace(tab, current);
+      return;
+    }
+    api.tabs.update(tab.id, {
+      query: current.request.query,
+      variables: current.request.variables,
+      headers: current.request.headers,
+      operationName: current.request.operationName,
+      meta: metaFor(current, current.request.captures ?? []),
+    });
   }
 
   function credentialNote(tab: PluginTab, text: string) {
@@ -452,6 +509,8 @@ export function createCollectionsState(api: ExplorerPluginApi, adapter: Collecti
     visibleExpanded,
     selected,
     saveDialog,
+    conflict,
+    resolveConflict,
     byId,
     tree,
     containers,

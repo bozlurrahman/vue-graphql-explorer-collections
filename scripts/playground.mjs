@@ -43,9 +43,9 @@ function portInUse(port) {
 }
 
 const children = [];
-if (process.env.VITE_PROXY_TARGET) {
-  console.log(`Using ${process.env.VITE_PROXY_TARGET}, demo server not started.`);
-} else if (await portInUse(4100)) {
+// The demo server always runs: it serves /collections even when VITE_PROXY_TARGET sends /graphql elsewhere.
+if (process.env.VITE_PROXY_TARGET) console.log(`GraphQL from ${process.env.VITE_PROXY_TARGET}.`);
+if (await portInUse(4100)) {
   console.log('Port 4100 is in use, reusing the server already running there.');
 } else {
   children.push(spawn(process.execPath, [join(root, 'playground', 'server', 'index.mjs')], { stdio: 'inherit' }));

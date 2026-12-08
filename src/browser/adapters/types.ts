@@ -1,43 +1,16 @@
 // Where the plugin keeps collections. The local adapter (this browser) and the HTTP adapter (the server entry,
-// COL-05) implement it; a host may pass its own.
+// COL-05) implement it; a host may pass its own. The server's `CollectionStore` has the same shape plus getters.
 import type {
   CollectionNode,
   Environment,
-  EnvironmentVariable,
-  NodeKind,
-  SavedRequest,
+  EnvironmentChanges,
+  NewEnvironment,
+  NewNode,
+  NodeChanges,
   Workspace,
 } from '../../shared/types';
 
-export interface NewNode {
-  workspaceId: string;
-  parentId: string | null;
-  kind: NodeKind;
-  name: string;
-  /** Default: after the last sibling. */
-  position?: number;
-  request?: SavedRequest;
-}
-
-export interface NodeChanges {
-  name?: string;
-  parentId?: string | null;
-  position?: number;
-  request?: SavedRequest;
-}
-
-export interface NewEnvironment {
-  workspaceId: string;
-  name: string;
-  /** Secret variables come with an empty value: their values stay in the browser. */
-  variables: EnvironmentVariable[];
-}
-
-export interface EnvironmentChanges {
-  name?: string;
-  /** Replaces the whole list. Secret variables come with an empty value. */
-  variables?: EnvironmentVariable[];
-}
+export type { EnvironmentChanges, NewEnvironment, NewNode, NodeChanges };
 
 export interface CollectionsAdapter {
   listWorkspaces(): Promise<Workspace[]>;

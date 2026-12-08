@@ -87,16 +87,24 @@
   },
   "peerDependencies": {
     "vue": "^2.7.0 || ^3.3.0",
-    "vue-graphql-explorer": "^0.3.0-beta.1"
+    "vue-graphql-explorer": "^0.3.0-beta.1",
+    "better-sqlite3": ">=9.0.0"
+  },
+  "peerDependenciesMeta": {
+    "better-sqlite3": {
+      "optional": true
+    }
   },
   "dependencies": {
     "vue-demi": "^0.14.10"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.0.0",
     "@vitejs/plugin-vue": "^6.0.11",
     "@vue/test-utils": "^2.6.0",
+    "better-sqlite3": "^13.2.0",
     "eslint": "^10.15.0",
     "eslint-plugin-vue": "^10.12.1",
     "globals": "^17.14.0",

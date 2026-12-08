@@ -9,11 +9,12 @@ and Vue 3:
 - optional Node server part, so a team shares one set of collections in SQLite (default), PostgreSQL,
   MySQL/MariaDB or MongoDB
 
-> **Status: in development, not published yet.** Works with `vue-graphql-explorer` 0.3.0-beta.1 and local storage
-> (one browser): collections, folders, save with Ctrl+S, unsaved-changes dot, environments with `{{name}}`
-> placeholders. The server part and import come next; the work plan is in [`docs/PLAN.md`](docs/PLAN.md).
+> **Status: in development, not published yet.** Works with `vue-graphql-explorer` 0.3.0-beta.2: collections,
+> folders, save with Ctrl+S, unsaved-changes dot, environments with `{{name}}` placeholders, post-response rules, and
+> shared storage through the server part on SQLite. Other databases and import come next; the work plan is in
+> [`docs/PLAN.md`](docs/PLAN.md).
 
-## Planned usage
+## Usage
 
 ```ts
 // browser
@@ -25,7 +26,7 @@ const plugins = [createCollectionsPlugin({ url: '/explorer-collections' })]; // 
 ```
 
 ```ts
-// server (Express, Nest, Connect or plain node:http)
+// server (Express, Nest, Connect or plain node:http); SQLite needs `npm install better-sqlite3`
 import { createCollectionsHandler, createStore } from 'vue-graphql-explorer-collections/server';
 
 app.use(
@@ -37,7 +38,17 @@ app.use(
 );
 ```
 
-Credential headers are never saved, and environment values marked secret never leave the browser.
+- `authorize(req, action, workspaceId)` is required; the handler refuses to start without it. `action` is `'read'`
+  or `'write'`; `workspaceId` is `null` only when a workspace is created. Return `false` to answer 403. The plugin
+  sends the explorer's `headers` prop with every call, so the host's own auth works.
+- Plain `node:http`: pass `basePath: '/explorer-collections'` and call the handler for that path.
+- Tables start with `gx_` and are created on start. A database written by a newer version refuses to open.
+- Writes must be `application/json`, so a cross-site form cannot post to the API. Bodies up to 1 MiB
+  (`maxBodyBytes`).
+- Two people saving the same request: the second gets a dialog to overwrite or load the saved version.
+
+Credential headers are never saved (the server removes them too), and environment values marked secret never leave
+the browser: the server stores the name with an empty value.
 
 ## Try it
 
@@ -45,6 +56,9 @@ Credential headers are never saved, and environment values marked secret never l
 npm run setup && npm run build
 npm run playground        # Vue 3 playground (opens on Vite's port); npm run playground:vue2 for Vue 2.7
 ```
+
+The playgrounds save to the demo server (`/collections`, SQLite in memory; `GX_DATABASE_URL=sqlite:./x.db` keeps
+the data in a file).
 
 ## Contributing
 
