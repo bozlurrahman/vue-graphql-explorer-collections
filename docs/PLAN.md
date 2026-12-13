@@ -242,7 +242,7 @@ Parsed in the browser, saved through the adapter (`/import` on the server for on
     sections with collapse, drag and kept layout, 2 post-response tests, 3 response path tests) and 12 component
     tests on Vue 2.7; login then `me` with `Bearer {{token}}` in both playgrounds; build; both playgrounds in headless Chrome (dialog, picker, secret not in the collections
     data): no console warnings.
-- [ ] **COL-05 Server entry.** Handler, validation, `authorize` required, SQLite store, migrations, HTTP adapter,
+- [x] **COL-05 Server entry.** Handler, validation, `authorize` required, SQLite store, migrations, HTTP adapter,
   `409 Conflict` flow in the panel. Demo server uses it. **First release `0.1.0`** (CI publish with provenance, like
   core EXP-10).
   - Built 2026-12-08 (release open): `src/server/handler.ts` (routes in its header comment; `authorize` per
@@ -328,7 +328,23 @@ Parsed in the browser, saved through the adapter (`/import` on the server for on
     2.7; build; pack check; both playgrounds in headless Chrome with real mouse input against the demo server
     (indicator, hover-open, collections reorder, refused drop, Escape, server positions): no console warnings.
 - [ ] **COL-09 intelli-app-operations.** Mount the handler in the Nest server (MariaDB via `mysql:`), admin-only
-  `authorize`, add the plugin on `/admin/developer/explorer`. Tracked in that repository's plan.
+  `authorize`, add the plugin on `/admin/developer/explorer`. Tracked in that repository's plan. Built and tested
+  2026-12-13 (not committed); its commit waits for 0.1.0 on npm (`file:` paths are never committed).
+  - Done in intelli-app-operations (its `docs/traceability.md` row COL-09): `server/src/explorer-collections/` mounts
+    the handler at `/explorer-collections`; `authorize` = Bearer token (no cookie) of an `admin` user with
+    `admin_explorer_list`, for reads and writes. Store: the main database (`DB_URL`, owner's choice 2026-12-13,
+    only its `ssl` and `allowPublicKeyRetrieval` options kept, the rest are for the `mariadb` driver); `prisma.config.ts` lists the `gx_*` tables
+    as external (`experimental.externalTables`), so `prisma migrate dev` does not report them as drift. Nuxt: core
+    `0.3.0-beta.2`, the plugin with `url: '/api/explorer-collections'` through its `/api` proxy.
+  - Found and fixed here: intelli's server is CommonJS (`module: commonjs`, `node10` resolution), so `require()`
+    could not load `/server` (only an `import` condition) and TypeScript found no types. Added a `default`
+    condition and `typesVersions` (test `test/server/commonjs.test.ts`). `vue` and `vue-graphql-explorer` are now
+    optional peers: npm installed Vue into the server as a peer of a server-only package.
+  - Checked against MySQL 8.4 with a packed build: HTTP access rules (no token, other guard, admin without the
+    permission, cookie only: refused; JSON-only writes), credential header stripped; headless Chrome as an admin through Nuxt: save, environment, post-response rule, reload; an admin
+    without the permission gets "Access Denied"; no console warnings. Then moved to `DB_URL` and checked again: without the external tables `migrate dev`
+    asked to reset a scratch copy, with them it made an empty migration; on the dev database `migrate diff` finds
+    no difference and an admin creates and deletes a collection. intelli unit tests 333 pass, `tsc` clean.
 - [x] **COL-10 Docs.** README (install, browser and server usage, every option, adapters, database URLs, security
   notes), "How it uses the plugin API" section as an example for other plugin authors. The core README lists this
   package as the official example plugin (owner, 2026-12-07). Done 2026-12-13.
@@ -341,7 +357,11 @@ Parsed in the browser, saved through the adapter (`/import` on the server for on
   - Checked: lint, typecheck, 75 tests on Vue 3, 17 on Vue 2.7, 19 server tests; build; pack check; both
     playgrounds build against core beta.2.
 
-- [ ] **COL-11 Post-response scripts, Postman style.** Planned 2026-12-07 (owner: "like Postman's post script, to
+- [ ] **COL-11 Post-response scripts, Postman style.** Dropped 2026-12-13 (owner: "Rules option is enough for
+  smooth working"). A sandboxed build (iframe without `allow-same-origin`, worker inside it, 1 s limit, per-browser
+  consent) was made and checked in headless Chrome on 2026-12-13, then removed before a commit. Post-response rules
+  (COL-04) stay the only way; Postman scripts that only store response values keep becoming rules on import. The text
+  below is kept for the record. Planned 2026-12-07 (owner: "like Postman's post script, to
   store values in the environment"). The post-response rules of COL-04 stay as the no-code way; scripts add the
   Postman way, so Postman users and imported collections (COL-07) work as they expect:
   ```js
@@ -406,10 +426,10 @@ Then update the status table below.
 | COL-02 | Playgrounds and demo server | done 2026-12-07 (collections handler in the demo server with COL-05) |
 | COL-03 | Local adapter, panel, save and open | done 2026-12-07 |
 | COL-04 | Environments | done 2026-12-07 (`043d5e6`) |
-| COL-05 | Server entry, SQLite, HTTP adapter; release 0.1.0 | built 2026-12-08; core 0.3.0-beta.2 is on npm (2026-12-13), release 0.1.0 waits for the owner |
+| COL-05 | Server entry, SQLite, HTTP adapter; release 0.1.0 | built 2026-12-08; full browser test 2026-12-13 (both playgrounds, 25 steps); released 0.1.0 2026-12-13 (tag `v0.1.0`) |
 | COL-06 | PostgreSQL, MySQL/MariaDB, MongoDB stores         | done 2026-12-08 (`462dd6a`)                                |
 | COL-07 | Postman and Insomnia import; export               | done 2026-12-08 (`e2517a6`)                                |
 | COL-08 | Drag and drop                                     | done 2026-12-08 (`ac4c53a`)                                |
-| COL-09 | intelli-app-operations integration                | planned 2026-12-07; tracked there                          |
+| COL-09 | intelli-app-operations integration                | built and tested 2026-12-13; commit waits for 0.1.0 on npm |
 | COL-10 | Docs                                              | done 2026-12-13                                            |
-| COL-11 | Post-response scripts (Postman style), sandboxed  | planned 2026-12-07; needs core `ui.addEditorTool`          |
+| COL-11 | Post-response scripts (Postman style), sandboxed  | dropped 2026-12-13 (owner): rules are enough               |

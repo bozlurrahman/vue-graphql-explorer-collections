@@ -1,6 +1,6 @@
 {
   "name": "vue-graphql-explorer-collections",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Collections plugin for vue-graphql-explorer: saved requests, folders, environments, Postman and Insomnia import, optional shared database",
   "license": "MIT",
   "author": "Bozlur Rahman",
@@ -37,6 +37,16 @@
   "main": "./dist/index.js",
   "module": "./dist/index.js",
   "types": "./dist/types/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "server": [
+        "./dist/types/server/index.d.ts"
+      ],
+      "types": [
+        "./dist/types/shared/types.d.ts"
+      ]
+    }
+  },
   "exports": {
     ".": {
       "types": "./dist/types/index.d.ts",
@@ -52,7 +62,8 @@
     },
     "./server": {
       "types": "./dist/types/server/index.d.ts",
-      "import": "./dist/server/index.js"
+      "import": "./dist/server/index.js",
+      "default": "./dist/server/index.js"
     },
     "./types": {
       "types": "./dist/types/shared/types.d.ts"
@@ -83,18 +94,25 @@
     "prepublishOnly": "node ./scripts/prepublish-guard.mjs",
     "playground": "node ./scripts/playground.mjs vue3",
     "playground:vue2": "node ./scripts/playground.mjs vue2",
-    "playground:server": "node ./playground/server/index.mjs"
+    "playground:server": "node ./playground/server/index.mjs",
+    "media": "node ./scripts/readme-media.mjs"
   },
   "peerDependencies": {
     "better-sqlite3": ">=9.0.0",
     "vue": "^2.7.0 || ^3.3.0",
-    "vue-graphql-explorer": "^0.3.0-beta.2",
+    "vue-graphql-explorer": "^0.3.0",
     "knex": ">=3.0.0",
     "pg": ">=8.0.0",
     "mysql2": ">=3.0.0",
     "mongodb": ">=6.0.0"
   },
   "peerDependenciesMeta": {
+    "vue": {
+      "optional": true
+    },
+    "vue-graphql-explorer": {
+      "optional": true
+    },
     "better-sqlite3": {
       "optional": true
     },
@@ -136,7 +154,7 @@
     "vite": "^7.3.8",
     "vitest": "~4.0.0",
     "vue": "^3.5.34",
-    "vue-graphql-explorer": "^0.3.0-beta.2",
+    "vue-graphql-explorer": "^0.3.0",
     "vue-tsc": "^3.3.14"
   },
   "publishConfig": {

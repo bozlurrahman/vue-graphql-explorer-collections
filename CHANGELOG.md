@@ -6,23 +6,27 @@ contain breaking changes; they are listed under **Breaking**.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-13
+
+First release. Needs `vue-graphql-explorer` 0.3 (plugin API version 1).
+
 ### Added
 
 - Project scaffold: Vue 2.7 and Vue 3 browser builds, Node server build, types, tests on both Vue versions, CI.
 - Collections panel (needs `vue-graphql-explorer` 0.3, plugin API 1): a tree of collections, folders and saved
   requests with new, rename, duplicate, move, delete (with a confirmation) and search by name.
-- Save with Ctrl+S or the Save button after the Execute button (while the Collections panel is open): a tab with a saved request is updated in place, any other
-  tab opens the save dialog (name, target collection or folder, or a new collection). Credential headers are never
-  saved; the dialog says so when it drops them.
+- Save with Ctrl+S or the Save button after the Execute button (while the Collections panel is open): a tab with a
+  saved request is updated in place, any other tab opens the save dialog (name, target collection or folder, or a new
+  collection). Credential headers are never saved; the dialog says so when it drops them.
 - A dot on the tab title while the tab differs from its saved request.
 - Opening a saved request focuses the tab that already holds it, or opens a new tab.
 - Local storage adapter (`createCollectionsPlugin({ storage: 'local' })`) and the `CollectionsAdapter` interface
   for a host's own storage (`{ adapter }`).
-- Server entry `vue-graphql-explorer-collections/server`: `createCollectionsHandler({ store, authorize, basePath,
-maxBodyBytes })` (JSON REST for workspaces, nodes and environments; `authorize` required; input and size checks;
-  JSON-only writes; credential headers and secret values removed on the server too; never logs) and
-  `createStore(url)` with the SQLite store (`sqlite:`, optional peer dependency `better-sqlite3`; `gx_` tables,
-  migrations, refuses a newer schema). `CollectionStore` interface for other databases.
+- Server entry `vue-graphql-explorer-collections/server`: `createCollectionsHandler()` (options `store`,
+  `authorize`, `basePath`, `maxBodyBytes`; JSON REST for workspaces, nodes and environments; `authorize` required;
+  input and size checks; JSON-only writes; credential headers and secret values removed on the server too; never
+  logs) and `createStore(url)` with the SQLite store (`sqlite:`, optional peer dependency `better-sqlite3`; `gx_`
+  tables, migrations, refuses a newer schema). `CollectionStore` interface for other databases.
 - Server storage in the browser: `createCollectionsPlugin({ url })` (HTTP adapter, sends the explorer's `headers`)
   and `createHttpAdapter`. A save over someone else's newer change asks: overwrite, load the saved version, or, when
   the request was deleted, save it as new.
@@ -31,10 +35,11 @@ maxBodyBytes })` (JSON REST for workspaces, nodes and environments; `authorize` 
   package to install.
 - Demo server: the collections handler at `/collections`; the playgrounds use it. `GX_DATABASE_URL` picks the
   database.
-- Environments: the Environment section of the Collections panel and an editor dialog (name, variables, secret
-  flag). `{{name}}` in the variables and headers editors is replaced with the active environment's value before the
-  request is sent; the query text is not touched. A name the environment does not define, a secret with no value in this browser, or a
-  placeholder with no environment selected stops the request with a message instead of sending the placeholder.
+- Environments: the Environment section of the Collections panel and an editor dialog (name, variables, secret flag).
+  `{{name}}` in the variables and headers editors is replaced with the active environment's value before the request
+  is sent; the query text is not touched. A name the environment does not define, a secret with no value in this
+  browser, or a placeholder with no environment selected stops the request with a message instead of sending the
+  placeholder.
 - The Collections panel has two sections: "API" (the collections tree) above and "Environment" below. The
   Environment section lists the environments (click one to make it active, edit it, or add one with +). Like the
   explorer's Variables/Headers bar, its header bar resizes the section by dragging, collapses it when dragged to the
@@ -57,3 +62,9 @@ maxBodyBytes })` (JSON REST for workspaces, nodes and environments; `authorize` 
 - Secret environment values stay in this browser (the plugin's own storage); the adapter only gets the key.
 - A credential header whose value is only a placeholder (`"Authorization": "Bearer {{token}}"`) is saved with the
   request, since it holds no secret. Credential headers with literal values are still dropped.
+- Server entry from CommonJS hosts: a `default` export condition for `./server` (Node 20.19+ and 22.12+ `require()`
+  ES modules) and `typesVersions` for TypeScript's `node10` resolution, so a NestJS server compiled to CommonJS can
+  use it. `vue` and `vue-graphql-explorer` are optional peers, so a server-only install does not pull Vue in.
+
+[Unreleased]: https://github.com/bozlurrahman/vue-graphql-explorer-collections/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/bozlurrahman/vue-graphql-explorer-collections/releases/tag/v0.1.0
