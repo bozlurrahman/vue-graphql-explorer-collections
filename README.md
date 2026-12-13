@@ -1,24 +1,53 @@
 # vue-graphql-explorer-collections
 
-Collections plugin for [`vue-graphql-explorer`](https://github.com/bozlurrahman/vue-graphql-explorer), for Vue 2.7
-and Vue 3:
+Postman-style collections for [`vue-graphql-explorer`](https://github.com/bozlurrahman/vue-graphql-explorer), the
+GraphiQL-style explorer for Vue 2.7 and Vue 3. Save requests in collections and folders, switch environments, keep a
+login token with a post-response rule, import from Postman or Insomnia, and share it all with your team through an
+optional Node server part.
 
-- save requests (query, variables, headers, operation name) in collections and folders, and move them with drag and
-  drop
-- environments (`dev`, `staging`, `prod`) with `{{name}}` placeholders, and post-response rules that store response
-  values (a login token) in the environment
-- import Postman (v2.1, v2.0, environments) and Insomnia v4 exports, export to JSON
-- optional Node server part, so a team shares one set of collections in SQLite (default), PostgreSQL,
-  MySQL/MariaDB or MongoDB
+Status: 0.x. Minor versions may break the API; see [`CHANGELOG.md`](CHANGELOG.md). Needs `vue-graphql-explorer` 0.3
+(plugin API version 1). Plan and status: [`docs/PLAN.md`](docs/PLAN.md).
+
+![Pick an environment, log in, and the token goes into the environment; the next request uses it](https://raw.githubusercontent.com/bozlurrahman/vue-graphql-explorer-collections/main/docs/media/collections.gif)
+
+## Features
+
+**Collections.** Collections, folders and saved requests (query, variables, headers, operation name) in a tree
+beside the editor. Open one in a tab, rename, duplicate, move with drag and drop, search by name.
+
+![Collections panel with folders and saved requests, a request open and run](https://raw.githubusercontent.com/bozlurrahman/vue-graphql-explorer-collections/main/docs/media/collections.png)
+
+**Save.** <kbd>Ctrl</kbd>+<kbd>S</kbd> saves the tab back to its request or asks where to put a new one. Credential
+headers are never saved; a placeholder such as `Bearer {{token}}` is.
+
+![Save request dialog: name, target collection, note that credential headers are not saved](https://raw.githubusercontent.com/bozlurrahman/vue-graphql-explorer-collections/main/docs/media/save.png)
+
+**Environments.** `dev`, `staging`, `prod`: `{{name}}` in variables and headers takes the active environment's value
+when the request is sent. Secret values stay in this browser.
+
+![Environments dialog with variables and a secret flag](https://raw.githubusercontent.com/bozlurrahman/vue-graphql-explorer-collections/main/docs/media/environments.png)
+
+**Post-response rules.** After a response, store a value (`data.login.token`) in the active environment. Rules, not
+scripts: a shared request never runs someone else's code.
+
+![Post-response rule storing data.login.token in the token variable](https://raw.githubusercontent.com/bozlurrahman/vue-graphql-explorer-collections/main/docs/media/rules.png)
+
+**Import and export.** Postman collections (v2.1, v2.0) and environments, Insomnia v4 exports, and this package's own
+JSON export. A preview lists what is added and what is left out.
+
+![Import dialog previewing a Postman collection](https://raw.githubusercontent.com/bozlurrahman/vue-graphql-explorer-collections/main/docs/media/import.png)
+
+**Team storage.** In the browser (`localStorage`) or on your server: a handler for Express, Nest or `node:http` with
+SQLite (default), PostgreSQL, MySQL/MariaDB or MongoDB, behind your own `authorize` check. Two people saving the same
+request get a conflict dialog, not a silent overwrite.
 
 It is also the official example of a plugin built only on the explorer's public plugin API: see
-[How it uses the plugin API](#how-it-uses-the-plugin-api).
-
-> **Status: in development, not published yet.** Needs `vue-graphql-explorer` 0.3.0-beta.2 or later. The work plan
-> is in [`docs/PLAN.md`](docs/PLAN.md).
+[How it uses the plugin API](#how-it-uses-the-plugin-api). The pictures show the playground and its demo server (see
+[Try it](#try-it)).
 
 ## Contents
 
+- [Features](#features)
 - [Install](#install)
 - [Browser](#browser)
 - [Using the panel](#using-the-panel)
@@ -35,8 +64,9 @@ It is also the official example of a plugin built only on the explorer's public 
 npm install vue-graphql-explorer vue-graphql-explorer-collections
 ```
 
-Peer dependencies: `vue` (`^2.7.0 || ^3.3.0`), `graphql` (`^16`), `vue-graphql-explorer` (`^0.3.0-beta.2`). The
-server part needs one database driver (see [Database URLs](#database-urls)); the browser part needs none.
+The browser part needs `vue` (`^2.7.0 || ^3.3.0`) and `vue-graphql-explorer` (`^0.3.0`), which the host has
+already. The server part needs neither (they are optional peers, so a server-only install does not pull Vue in), only
+one database driver (see [Database URLs](#database-urls)).
 
 **Vue 2.7 or Vue 3.** The package holds two builds. On install it picks the one that matches your `vue`, the same way
 as `vue-graphql-explorer`. To pick by hand:
@@ -90,9 +120,10 @@ The plugin adds a **Collections** panel to the explorer's sidebar.
   to reorder it or to move it into another folder or collection (mouse and pen; a touch drag scrolls). A line or a
   frame shows where it goes, a closed folder opens while you hover over it, and Escape cancels. With the keyboard:
   Move up and Move down in the row menu. Search filters the tree.
-- **Environments.** The environment menu in the header picks the active environment and edits environments. Write
-  `{{name}}` in variables or headers; the value of the active environment goes in when the request is sent. The
-  editors keep the placeholder. Mark a variable secret to keep its value in this browser only.
+- **Environments.** The Environment section under the tree lists the environments: click one to make it active, edit
+  it, or add one with +. Write `{{name}}` in variables or headers; the value of the active environment goes in when
+  the request is sent. The editors keep the placeholder. Mark a variable secret to keep its value in this browser
+  only.
 - **Post-response rules.** The button next to the save button opens the rules of the current request: after a
   response, store the value at a path (`data.login.token`, `data.items[0].id`) in a variable of the active
   environment. A notice names the changed variables, never their values. Rules are data, not scripts, so a shared
@@ -115,7 +146,9 @@ app.use(
 );
 ```
 
-The server entry is ESM for Node 18 and later, without Vue and without a DOM.
+The server entry is ESM for Node 18 and later, without Vue and without a DOM. A CommonJS server (NestJS compiled
+with `"module": "commonjs"`) can `import` it too: TypeScript finds the types without `moduleResolution: "node16"`,
+and Node 20.19+ or 22.12+ loads the ES module through `require()`.
 
 ### Handler options
 
@@ -159,6 +192,10 @@ names the package.
 
 - Tables (or MongoDB collections) start with `gx_` and are created on start, with one workspace, "Team
   collections". A database written by a newer version of this package refuses to open.
+- MySQL 8 users with `caching_sha2_password` (the default) need the server's RSA key when the connection has no TLS,
+  and `mysql2` 3.x does not fetch it on its own: the store then fails with "Server requested authentication using
+  caching_sha2_password". Connect over TLS (the `ssl` option of `mysql2`), or, on a trusted network only,
+  add `?allowPublicKeyRetrieval=true`. Query parameters of the URL are passed to `mysql2` as options.
 - One driver by name: `createSqliteStore(filename)`, `createSqlStore('pg' | 'mysql2', url)`, `createMongoStore(url)`.
 - `parseImport`, `buildExport` and `createTrees` are exported here too, for scripts that seed or back up a database.
 
@@ -291,8 +328,9 @@ npm run playground        # Vue 3 playground (opens on Vite's port); npm run pla
 ```
 
 The playgrounds save to the demo server (`/collections`, SQLite in memory; `GX_DATABASE_URL=sqlite:./x.db` keeps
-the data in a file). The demo GraphQL API has `login(name, password: "demo")`; send its token as `Authorization: Bearer <token>` to try
-the host's auth.
+the data in a file). The demo GraphQL API has `login(name, password: "demo")`; send its token as
+`Authorization: Bearer <token>` to try the host's auth. `npm run media` records the README pictures from the Vue 3
+playground (Chrome and ffmpeg needed).
 
 ## Contributing
 
