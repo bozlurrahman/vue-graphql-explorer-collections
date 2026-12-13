@@ -327,7 +327,7 @@ Parsed in the browser, saved through the adapter (`/import` on the server for on
     folder into another collection, refused drop, Escape, no tab from the release click, Move up/down) and 17 on Vue
     2.7; build; pack check; both playgrounds in headless Chrome with real mouse input against the demo server
     (indicator, hover-open, collections reorder, refused drop, Escape, server positions): no console warnings.
-- [ ] **COL-09 intelli-app-operations.** Mount the handler in the Nest server (MariaDB via `mysql:`), admin-only
+- [x] **COL-09 intelli-app-operations.** Mount the handler in the Nest server (MariaDB via `mysql:`), admin-only
   `authorize`, add the plugin on `/admin/developer/explorer`. Tracked in that repository's plan. Built and tested
   2026-12-13 (not committed); its commit waits for 0.1.0 on npm (`file:` paths are never committed).
   - Done in intelli-app-operations (its `docs/traceability.md` row COL-09): `server/src/explorer-collections/` mounts
@@ -430,6 +430,6 @@ Then update the status table below.
 | COL-06 | PostgreSQL, MySQL/MariaDB, MongoDB stores         | done 2026-12-08 (`462dd6a`)                                |
 | COL-07 | Postman and Insomnia import; export               | done 2026-12-08 (`e2517a6`)                                |
 | COL-08 | Drag and drop                                     | done 2026-12-08 (`ac4c53a`)                                |
-| COL-09 | intelli-app-operations integration                | built and tested 2026-12-13; commit waits for 0.1.0 on npm |
+| COL-09 | intelli-app-operations integration                | done 2026-12-13 (intelli `76a52b9b5` on `dev`, with 0.1.0 from npm) |
 | COL-10 | Docs                                              | done 2026-12-13                                            |
 | COL-11 | Post-response scripts (Postman style), sandboxed  | dropped 2026-12-13 (owner): rules are enough               |
