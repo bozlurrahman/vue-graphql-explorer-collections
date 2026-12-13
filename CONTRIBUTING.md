@@ -78,11 +78,12 @@ Run the store contract suite locally against empty databases you can drop tables
 
 ```bash
 GX_TEST_POSTGRES_URL=postgres://postgres:gx@localhost:5432/gx \
-GX_TEST_MYSQL_URL=mysql://root:gx@localhost:3306/gx \
+GX_TEST_MYSQL_URL="mysql://root:gx@localhost:3306/gx?allowPublicKeyRetrieval=true" \
 GX_TEST_MONGODB_URL=mongodb://localhost:27017/gx_test npm run test:server
 ```
 
-Each test drops the `gx_` tables or collections first, so never point these at a database with real data.
+Each test drops the `gx_` tables or collections first, so never point these at a database with real data. MySQL 8
+without TLS needs `allowPublicKeyRetrieval=true` (see the README); MariaDB does not.
 
 ## Rules
 
@@ -108,6 +109,10 @@ Each test drops the `gx_` tables or collections first, so never point these at a
 - `vitest` is pinned to `~4.0` (`vitest@4.1` makes npm 10.9 crash with
   `Cannot read properties of null (reading 'edgesOut')`).
 - The maintainers' work plan is in [`docs/PLAN.md`](docs/PLAN.md).
+- **README pictures.** `npm run media` records `docs/media/` (the GIF and screenshots in the README) from the Vue 3
+  playground and a demo server on its own ports, after seeding demo collections and environments. It needs Node 22,
+  Google Chrome or Chromium, ffmpeg and a built `dist/`. Run it after a visible UI change. If a step can no longer
+  find its element, the script saves a screenshot of the page.
 
 ## Releases (maintainers)
 

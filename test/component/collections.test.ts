@@ -383,6 +383,20 @@ describe(`collections plugin on Vue ${vueMajor}`, () => {
     ).toBe(true);
   });
 
+  it('says so when the picked file cannot be read, and the panel keeps working', async () => {
+    const w = await mountExplorer();
+    await openPanel(w);
+    await w.find('button[aria-label="Import"]').trigger('click');
+    await settle();
+    const input = dialog('Import')!.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const gone = { name: 'gone.json', text: () => Promise.reject(new Error('The file is gone.')) };
+    Object.defineProperty(input, 'files', { configurable: true, value: [gone] });
+    input.dispatchEvent(new Event('change'));
+    await settle();
+    expect(dialog('Import')!.querySelector('[role="alert"]')!.textContent).toContain('Could not read gone.json');
+    expect(w.element.querySelector('section[aria-label="API"]')).not.toBeNull();
+  });
+
   it('reorders and moves items by dragging, and with Move up / Move down', async () => {
     const w = await mountExplorer();
     const file = {

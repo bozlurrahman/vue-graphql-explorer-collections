@@ -18,6 +18,8 @@ const state = stateFor(props.api);
 const text = ref('');
 const fileName = ref('');
 const importing = ref(false);
+/** The picked file could not be read (moved or deleted after picking, no permission). */
+const readError = ref('');
 const fileInput = ref<HTMLInputElement | null>(null);
 
 watch(
@@ -26,6 +28,7 @@ watch(
     if (!open) return;
     text.value = '';
     fileName.value = '';
+    readError.value = '';
     if (fileInput.value) fileInput.value.value = '';
   },
 );
@@ -66,13 +69,23 @@ const canImport = computed(() => {
 
 async function onFile(event: Event) {
   const file = (event.target as HTMLInputElement).files?.[0];
+  readError.value = '';
   if (!file) return;
   fileName.value = file.name;
-  text.value = await file.text();
+  try {
+    text.value = await file.text();
+  } catch (e) {
+    // A rejected read would otherwise reach the explorer, which switches the whole plugin off.
+    fileName.value = '';
+    text.value = '';
+    if (fileInput.value) fileInput.value.value = '';
+    readError.value = `Could not read ${file.name}: ${errorText(e)}`;
+  }
 }
 
 function onPaste(event: Event) {
   fileName.value = '';
+  readError.value = '';
   text.value = (event.target as HTMLTextAreaElement).value;
 }
 
@@ -120,7 +133,8 @@ async function confirm() {
       <span>Or paste the file's text</span>
       <textarea class="gx-input gx-import-text" rows="5" spellcheck="false" :value="text" @input="onPaste" />
     </label>
-    <p v-if="parsed.error" class="gx-import-error" role="alert">{{ parsed.error }}</p>
+    <p v-if="readError" class="gx-import-error" role="alert">{{ readError }}</p>
+    <p v-else-if="parsed.error" class="gx-import-error" role="alert">{{ parsed.error }}</p>
     <div v-else-if="parsed.result" class="gx-import-summary" aria-live="polite">
       <p class="gx-text">{{ summary }}</p>
       <template v-if="parsed.result.skipped.length">
