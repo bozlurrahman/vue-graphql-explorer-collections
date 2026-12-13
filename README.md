@@ -3,66 +3,219 @@
 Collections plugin for [`vue-graphql-explorer`](https://github.com/bozlurrahman/vue-graphql-explorer), for Vue 2.7
 and Vue 3:
 
-- save requests (query, variables, headers, operation name) in collections and folders
-- environments (`dev`, `staging`, `prod`) with `{{name}}` placeholders
+- save requests (query, variables, headers, operation name) in collections and folders, and move them with drag and
+  drop
+- environments (`dev`, `staging`, `prod`) with `{{name}}` placeholders, and post-response rules that store response
+  values (a login token) in the environment
 - import Postman (v2.1, v2.0, environments) and Insomnia v4 exports, export to JSON
 - optional Node server part, so a team shares one set of collections in SQLite (default), PostgreSQL,
   MySQL/MariaDB or MongoDB
 
-> **Status: in development, not published yet.** Works with `vue-graphql-explorer` 0.3.0-beta.2: collections,
-> folders, save with Ctrl+S, unsaved-changes dot, environments with `{{name}}` placeholders, post-response rules, and
-> shared storage through the server part on SQLite, PostgreSQL, MySQL/MariaDB or MongoDB, import and export, drag
-> and drop. The work plan is in [`docs/PLAN.md`](docs/PLAN.md).
+It is also the official example of a plugin built only on the explorer's public plugin API: see
+[How it uses the plugin API](#how-it-uses-the-plugin-api).
 
-## Usage
+> **Status: in development, not published yet.** Needs `vue-graphql-explorer` 0.3.0-beta.2 or later. The work plan
+> is in [`docs/PLAN.md`](docs/PLAN.md).
+
+## Contents
+
+- [Install](#install)
+- [Browser](#browser)
+- [Using the panel](#using-the-panel)
+- [Server](#server)
+- [Your own storage (adapter)](#your-own-storage-adapter)
+- [Import and export](#import-and-export)
+- [Security](#security)
+- [How it uses the plugin API](#how-it-uses-the-plugin-api)
+- [Try it](#try-it)
+
+## Install
+
+```bash
+npm install vue-graphql-explorer vue-graphql-explorer-collections
+```
+
+Peer dependencies: `vue` (`^2.7.0 || ^3.3.0`), `graphql` (`^16`), `vue-graphql-explorer` (`^0.3.0-beta.2`). The
+server part needs one database driver (see [Database URLs](#database-urls)); the browser part needs none.
+
+**Vue 2.7 or Vue 3.** The package holds two builds. On install it picks the one that matches your `vue`, the same way
+as `vue-graphql-explorer`. To pick by hand:
+
+- import `vue-graphql-explorer-collections/vue2` or `/vue3` (and `/vue2/style.css` or `/vue3/style.css`), or
+- run `npx vue-graphql-explorer-collections-switch 2` (or `3`), for example after you change `vue` without a new
+  install.
+
+Use the same Vue build of both packages. The Vue 2 build imports `vue-graphql-explorer/vue2/plugin` and the Vue 3
+build `vue-graphql-explorer/vue3/plugin`, so a forced switch of one package cannot mix them.
+
+## Browser
 
 ```ts
-// browser
 import { createCollectionsPlugin } from 'vue-graphql-explorer-collections';
 import 'vue-graphql-explorer-collections/style.css';
 
-const plugins = [createCollectionsPlugin({ url: '/explorer-collections' })]; // or { storage: 'local' }
-// <GraphqlExplorer url="/graphql" :headers="headers" :plugins="plugins" />
+const plugins = [createCollectionsPlugin({ url: '/explorer-collections' })];
 ```
 
+```vue
+<GraphqlExplorer url="/graphql" :headers="headers" :plugins="plugins" />
+```
+
+`createCollectionsPlugin(options)` takes exactly one of these options:
+
+| Option             | Where collections are stored                                                                       |
+| ------------------ | -------------------------------------------------------------------------------------------------- |
+| `url: string`      | The [server part](#server) mounted at this URL (same origin, or CORS). Shared by everyone allowed. |
+| `storage: 'local'` | This browser only, in the explorer's `localStorage`. For trying it out and for tests.              |
+| `adapter`          | Your own storage: an object that implements [`CollectionsAdapter`](#your-own-storage-adapter).     |
+
+With `url`, every call sends the explorer's `headers` prop (`api.host.getHeaders()`), so your own auth works
+unchanged. The plugin never stores those headers.
+
+Pass the plugins array once: the explorer reads `plugins` when it mounts. The plugin opens the first workspace the
+server lists for the user (1.0 has shared workspaces only; `authorize` decides who sees which one).
+
+The browser entry also exports `createLocalAdapter`, `createHttpAdapter`, `ConflictError`, `parseImport`,
+`buildExport`, `exportFileName` and the data model types (also in `vue-graphql-explorer-collections/types`).
+
+## Using the panel
+
+The plugin adds a **Collections** panel to the explorer's sidebar.
+
+- **Save.** `Ctrl+S` (anywhere), or the save button after the Execute button while the panel is open. A tab that was
+  opened from a saved request saves back to it; a new tab asks for a name and a collection or folder. A dot on a tab
+  shows unsaved changes.
+- **Open.** Click a request in the tree. A request that is open already gets focus instead of a second tab.
+- **Organise.** The row menu creates, renames, duplicates and deletes collections, folders and requests. Drag a row
+  to reorder it or to move it into another folder or collection (mouse and pen; a touch drag scrolls). A line or a
+  frame shows where it goes, a closed folder opens while you hover over it, and Escape cancels. With the keyboard:
+  Move up and Move down in the row menu. Search filters the tree.
+- **Environments.** The environment menu in the header picks the active environment and edits environments. Write
+  `{{name}}` in variables or headers; the value of the active environment goes in when the request is sent. The
+  editors keep the placeholder. Mark a variable secret to keep its value in this browser only.
+- **Post-response rules.** The button next to the save button opens the rules of the current request: after a
+  response, store the value at a path (`data.login.token`, `data.items[0].id`) in a variable of the active
+  environment. A notice names the changed variables, never their values. Rules are data, not scripts, so a shared
+  request never runs someone else's code in your browser.
+- **Conflicts.** When someone else saved the same request first, a dialog asks whether to overwrite their version or
+  load it.
+
+## Server
+
 ```ts
-// server (Express, Nest, Connect or plain node:http); SQLite needs `npm install better-sqlite3`
+// Express, Connect, Nest (on Express) or plain node:http
 import { createCollectionsHandler, createStore } from 'vue-graphql-explorer-collections/server';
 
 app.use(
   '/explorer-collections',
   createCollectionsHandler({
-    store: createStore(process.env.GX_DATABASE_URL), // default sqlite:./graphql-explorer.db
+    store: createStore(process.env.GX_DATABASE_URL), // default: sqlite:./graphql-explorer.db
     authorize: (req, action, workspaceId) => isAdmin(req), // required
   }),
 );
 ```
 
-- `authorize(req, action, workspaceId)` is required; the handler refuses to start without it. `action` is `'read'`
-  or `'write'`; `workspaceId` is `null` only when a workspace is created. Return `false` to answer 403. The plugin
-  sends the explorer's `headers` prop with every call, so the host's own auth works.
-- Plain `node:http`: pass `basePath: '/explorer-collections'` and call the handler for that path.
-- Database URLs for `createStore` (install only the driver you use):
+The server entry is ESM for Node 18 and later, without Vue and without a DOM.
 
-  | URL                                                                       | Install          |
-  | ------------------------------------------------------------------------- | ---------------- |
-  | `sqlite:./graphql-explorer.db` (default), `sqlite::memory:`               | `better-sqlite3` |
-  | `postgres://user:password@host:5432/db`                                   | `knex pg`        |
-  | `mysql://user:password@host:3306/db` (MySQL 8, MariaDB 10.5+; `mariadb:`) | `knex mysql2`    |
-  | `mongodb://host:27017/db`, `mongodb+srv://…` (database from the path)     | `mongodb`        |
+### Handler options
 
-- Tables (or MongoDB collections) start with `gx_` and are created on start. A database written by a newer version
-  refuses to open.
-- Writes must be `application/json`, so a cross-site form cannot post to the API. Bodies up to 1 MiB
-  (`maxBodyBytes`).
-- Two people saving the same request: the second gets a dialog to overwrite or load the saved version.
+`createCollectionsHandler(options)` returns `(req, res, next?) => void`. Unknown paths call `next()`, or answer 404
+without `next`.
 
-Credential headers are never saved (the server removes them too), and environment values marked secret never leave
-the browser: the server stores the name with an empty value.
+| Option         | Type                                                        | Default | Notes                                                                                                                                                               |
+| -------------- | ----------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `store`        | `CollectionStore \| Promise<CollectionStore>`               | none    | Required. From `createStore(url)`, or your own object that implements `CollectionStore`.                                                                            |
+| `authorize`    | `(req, action, workspaceId) => boolean \| Promise<boolean>` | none    | Required: the handler throws on start without it. `action` is `'read'` or `'write'`. `workspaceId` is `null` only when a workspace is created. `false` answers 403. |
+| `basePath`     | `string`                                                    | none    | Prefix to remove from `req.url`, for plain `node:http`. Express and Connect remove the mount path themselves.                                                       |
+| `maxBodyBytes` | `number`                                                    | 1 MiB   | Largest accepted request body (413 above it).                                                                                                                       |
+
+`authorize` gets every request, per workspace and action. The workspace list shows only the workspaces where
+`authorize(req, 'read', id)` is true. A body parser that runs before the handler (`express.json()`) is fine.
+
+Plain `node:http`:
+
+```ts
+const handler = createCollectionsHandler({ store, authorize, basePath: '/explorer-collections' });
+createServer((req, res) => {
+  if (req.url?.startsWith('/explorer-collections')) return handler(req, res);
+  // ...
+});
+```
+
+Nest: mount it in `main.ts` with `app.use('/explorer-collections', handler)`, and decide in `authorize` from the
+request (your session or JWT check), the same way as your guards.
+
+### Database URLs
+
+`createStore(url)` opens the store for the URL. Install only the driver you use; a missing driver gives an error that
+names the package.
+
+| URL                                                                       | Install          |
+| ------------------------------------------------------------------------- | ---------------- |
+| `sqlite:./graphql-explorer.db` (default), `sqlite::memory:`               | `better-sqlite3` |
+| `postgres://user:password@host:5432/db`                                   | `knex pg`        |
+| `mysql://user:password@host:3306/db` (MySQL 8, MariaDB 10.5+; `mariadb:`) | `knex mysql2`    |
+| `mongodb://host:27017/db`, `mongodb+srv://…` (database from the path)     | `mongodb`        |
+
+- Tables (or MongoDB collections) start with `gx_` and are created on start, with one workspace, "Team
+  collections". A database written by a newer version of this package refuses to open.
+- One driver by name: `createSqliteStore(filename)`, `createSqlStore('pg' | 'mysql2', url)`, `createMongoStore(url)`.
+- `parseImport`, `buildExport` and `createTrees` are exported here too, for scripts that seed or back up a database.
+
+### HTTP API
+
+The browser's HTTP adapter uses these routes, relative to the mount path. Everything is JSON. Writes must send
+`content-type: application/json` (415 otherwise).
+
+| Method and path                     | Body or query                                  | Action              |
+| ----------------------------------- | ---------------------------------------------- | ------------------- |
+| `GET /workspaces`                   |                                                | read, per workspace |
+| `POST /workspaces`                  | `{ name }`                                     | write (`null`)      |
+| `GET /nodes?workspaceId=`           |                                                | read                |
+| `POST /nodes`                       | `NewNode`                                      | write               |
+| `PATCH /nodes/:id`                  | `NodeChanges` and `version`                    | write               |
+| `DELETE /nodes/:id?version=`        |                                                | write               |
+| `POST /import`                      | `{ workspaceId, collections: PortableNode[] }` | write               |
+| `GET /environments?workspaceId=`    |                                                | read                |
+| `POST /environments`                | `{ workspaceId, name, variables }`             | write               |
+| `PATCH /environments/:id`           | `EnvironmentChanges` and `version`             | write               |
+| `DELETE /environments/:id?version=` |                                                | write               |
+
+A write with an older `version` answers 409 with `{ current }`, the stored item (or `null` when it was deleted).
+Errors answer `{ error }`. Every answer has `cache-control: no-store`.
+
+## Your own storage (adapter)
+
+Pass `adapter` to keep collections in your own backend, for example your GraphQL API. All methods return promises.
+
+```ts
+import { ConflictError, type CollectionsAdapter } from 'vue-graphql-explorer-collections';
+
+const adapter: CollectionsAdapter = {
+  listWorkspaces,
+  listNodes,
+  createNode,
+  updateNode,
+  removeNode,
+  listEnvironments,
+  createEnvironment,
+  updateEnvironment,
+  removeEnvironment,
+  importNodes, // optional: whole collections in one call; without it the plugin calls createNode per item
+};
+createCollectionsPlugin({ adapter });
+```
+
+- `updateNode`, `removeNode`, `updateEnvironment` and `removeEnvironment` get the `version` the browser has. When
+  it is not the stored version, throw `new ConflictError(current)` (`current` is the stored item, or `null`), and
+  the conflict dialog opens. Increase `version` on every save.
+- `removeNode` removes everything below the node too.
+- A move changes only `parentId` and `position` (a number; siblings are listed by ascending `position`).
+- Remove credential headers and secret values on your side as well (see [Security](#security)).
 
 ## Import and export
 
-The import button in the API section reads a file (or pasted text) and shows what it holds before anything is saved.
+The import button in the panel reads a file (or pasted text) and shows what it holds before anything is saved.
 Imported collections are added; nothing is replaced or merged.
 
 - **Postman** collection v2.1 or v2.0: folders, requests with a GraphQL body or a JSON body with `query`, headers,
@@ -83,6 +236,53 @@ Imported collections are added; nothing is replaced or merged.
   secret values.
 - `parseImport(text)` and `buildExport(nodes, environments)` are exported from both entries for scripts.
 
+## Security
+
+- **Credential headers are never saved.** `Authorization`, `Cookie` and headers whose name looks like a credential
+  (`token`, `api-key`, `session`, ...) are removed before a save, in the browser and again on the server. A header
+  whose value is only a placeholder (`Bearer {{token}}`) is kept, because it holds no secret.
+- **Secret environment values stay in the browser**, in the plugin's own storage. The adapter and the server get the
+  name with an empty value.
+- **The server never runs open.** `authorize` is required and is asked for every request, per workspace and action.
+- **No cross-site writes.** Writes must be `application/json`, which a cross-site form cannot send without a CORS
+  preflight. Bodies are size-limited, input is checked, and trees are limited in depth.
+- **Nothing is logged.** The handler and the plugin do not log requests, headers or values.
+- **The host's headers** (`headers` prop) go only to your collections URL, and are never stored.
+- **Shared requests run no code.** Post-response rules are paths, not scripts.
+
+Report security problems as described in [`SECURITY.md`](SECURITY.md), not in a public issue.
+
+## How it uses the plugin API
+
+This package imports only from `vue-graphql-explorer/plugin` (plugin API version 1), never from explorer internals.
+If you write your own plugin, these are the parts it uses, in [`src/browser/plugin.ts`](src/browser/plugin.ts):
+
+| Plugin API                                                               | Used for                                                                                            |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `defineExplorerPlugin({ id, title, icon, apiVersion: 1, panel, setup })` | The Collections panel in the sidebar; `setup` wires the rest.                                       |
+| `api.ui.addHeaderItem(component)`                                        | Environment menu, save dialog, post-response dialog, conflict dialog.                               |
+| `api.ui.addToolbarItem({ id, icon, run, visible })`                      | Save and post-response buttons after Execute, only while the panel is open (`api.ui.visiblePanel`). |
+| `api.ui.addCommand({ keys: 'Ctrl+S', run })`                             | Save from anywhere.                                                                                 |
+| `api.ui.notify(message)`                                                 | Saved, imported, conflict and error notices.                                                        |
+| `api.tabs.list`, `active`, `open`, `update`, `setBadge`                  | Open a saved request in a tab (`meta` links the tab to its saved request), the unsaved-changes dot. |
+| `api.requests.onBeforeRequest(fn)`                                       | Fill `{{name}}` placeholders from the active environment. The editors keep the placeholders.        |
+| `api.requests.onAfterResponse(fn)`                                       | Post-response rules.                                                                                |
+| `api.storage`                                                            | Local collections, the active environment and secret values, under the explorer's storage key.      |
+| `api.host.getHeaders()`                                                  | The host's auth headers for the HTTP adapter.                                                       |
+| `stripCredentialHeaders(text)`                                           | Remove credential headers before a save.                                                            |
+| `ExplorerTree`, `ExplorerDialog`, `UnStyledButton`, icons                | The tree, dialogs and buttons, in the explorer's theme, in Vue 2.7 and Vue 3.                       |
+
+How the package is built, for plugin authors:
+
+- One source for Vue 2.7 and Vue 3. `.vue` files import from `vue-demi`. Vite builds it twice (`--mode vue3`,
+  `--mode vue2`, with the Vue 2.7 compiler in `toolchain/vue2/`), and each build imports the matching
+  `vue-graphql-explorer/vue3/plugin` or `/vue2/plugin`. `scripts/postinstall.mjs` picks the build from the host's
+  `vue`.
+- `vue-graphql-explorer` is a peer dependency, so the host has one copy of the explorer.
+- Component tests run on both Vue versions (`npm test`, `npm run test:vue2`).
+- Drag and drop finds the tree rows by ARIA role (`treeitem`) in render order, with native pointer listeners around
+  `ExplorerTree`. A documented drag API on `ExplorerTree` may come to the core later.
+
 ## Try it
 
 ```bash
@@ -91,7 +291,8 @@ npm run playground        # Vue 3 playground (opens on Vite's port); npm run pla
 ```
 
 The playgrounds save to the demo server (`/collections`, SQLite in memory; `GX_DATABASE_URL=sqlite:./x.db` keeps
-the data in a file).
+the data in a file). The demo GraphQL API has `login(name, password: "demo")`; send its token as `Authorization: Bearer <token>` to try
+the host's auth.
 
 ## Contributing
 

@@ -329,9 +329,17 @@ Parsed in the browser, saved through the adapter (`/import` on the server for on
     (indicator, hover-open, collections reorder, refused drop, Escape, server positions): no console warnings.
 - [ ] **COL-09 intelli-app-operations.** Mount the handler in the Nest server (MariaDB via `mysql:`), admin-only
   `authorize`, add the plugin on `/admin/developer/explorer`. Tracked in that repository's plan.
-- [ ] **COL-10 Docs.** README (install, browser and server usage, every option, adapters, database URLs, security
+- [x] **COL-10 Docs.** README (install, browser and server usage, every option, adapters, database URLs, security
   notes), "How it uses the plugin API" section as an example for other plugin authors. The core README lists this
-  package as the official example plugin (owner, 2026-12-07).
+  package as the official example plugin (owner, 2026-12-07). Done 2026-12-13.
+  - Done: README sections Install (Vue 2.7 / Vue 3 build switch), Browser (the three storage options), Using the
+    panel, Server (handler options, frameworks, database URLs, HTTP API), Your own storage (adapter contract and
+    `ConflictError`), Import and export, Security, How it uses the plugin API (every API part used, build setup for
+    plugin authors), Try it. The core README already links this package under "Writing a plugin".
+  - Found: `package.json` (peer and dev) and both playgrounds still allowed core `0.3.0-beta.1`, but the plugin
+    needs `ui.addToolbarItem` from `0.3.0-beta.2`. Raised to `^0.3.0-beta.2`, lockfiles updated (own commit).
+  - Checked: lint, typecheck, 75 tests on Vue 3, 17 on Vue 2.7, 19 server tests; build; pack check; both
+    playgrounds build against core beta.2.
 
 - [ ] **COL-11 Post-response scripts, Postman style.** Planned 2026-12-07 (owner: "like Postman's post script, to
   store values in the environment"). The post-response rules of COL-04 stay as the no-code way; scripts add the
@@ -398,10 +406,10 @@ Then update the status table below.
 | COL-02 | Playgrounds and demo server | done 2026-12-07 (collections handler in the demo server with COL-05) |
 | COL-03 | Local adapter, panel, save and open | done 2026-12-07 |
 | COL-04 | Environments | done 2026-12-07 (`043d5e6`) |
-| COL-05 | Server entry, SQLite, HTTP adapter; release 0.1.0 | built 2026-12-08; release 0.1.0 waits for core 0.3.0-beta.2 on npm |
+| COL-05 | Server entry, SQLite, HTTP adapter; release 0.1.0 | built 2026-12-08; core 0.3.0-beta.2 is on npm (2026-12-13), release 0.1.0 waits for the owner |
 | COL-06 | PostgreSQL, MySQL/MariaDB, MongoDB stores         | done 2026-12-08 (`462dd6a`)                                |
 | COL-07 | Postman and Insomnia import; export               | done 2026-12-08 (`e2517a6`)                                |
-| COL-08 | Drag and drop                                     | done 2026-12-08                                            |
+| COL-08 | Drag and drop                                     | done 2026-12-08 (`ac4c53a`)                                |
 | COL-09 | intelli-app-operations integration                | planned 2026-12-07; tracked there                          |
-| COL-10 | Docs                                              | planned 2026-12-07                                         |
+| COL-10 | Docs                                              | done 2026-12-13                                            |
 | COL-11 | Post-response scripts (Postman style), sandboxed  | planned 2026-12-07; needs core `ui.addEditorTool`          |
