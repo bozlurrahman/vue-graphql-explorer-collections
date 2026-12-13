@@ -11,8 +11,8 @@ and Vue 3:
 
 > **Status: in development, not published yet.** Works with `vue-graphql-explorer` 0.3.0-beta.2: collections,
 > folders, save with Ctrl+S, unsaved-changes dot, environments with `{{name}}` placeholders, post-response rules, and
-> shared storage through the server part on SQLite, PostgreSQL, MySQL/MariaDB or MongoDB, import and export. Drag
-> and drop comes next; the work plan is in [`docs/PLAN.md`](docs/PLAN.md).
+> shared storage through the server part on SQLite, PostgreSQL, MySQL/MariaDB or MongoDB, import and export, drag
+> and drop. The work plan is in [`docs/PLAN.md`](docs/PLAN.md).
 
 ## Usage
 

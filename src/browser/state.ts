@@ -13,6 +13,7 @@ import { isPlaceholderOnly } from '../shared/placeholders';
 import { readPath, valueText } from '../shared/response-path';
 import type { CollectionNode, ResponseCapture, SavedRequest, Workspace } from '../shared/types';
 import { ConflictError, type CollectionsAdapter } from './adapters/types';
+import { positionAt, siblingsOf } from './drag';
 import { createEnvironments } from './environments';
 
 /** What the plugin keeps in a tab's `meta`. */
@@ -308,6 +309,46 @@ export function createCollectionsState(api: ExplorerPluginApi, adapter: Collecti
     }
   }
 
+  /**
+   * Puts a node at `index` among the children of `parentId` (index counted without the node): drag and drop and
+   * Move up / Move down. The caller checked the tree rules (`dropPlace`). When the positions around the new place
+   * are too close, the siblings are numbered again first.
+   */
+  async function place(id: string, parentId: string | null, index: number) {
+    const node = byId.value.get(id);
+    if (!node) return;
+    const siblings = siblingsOf(nodes.value, parentId, id);
+    let position = positionAt(siblings, index);
+    if (position === null) {
+      const renumbered = await run(async () => {
+        for (let i = 0; i < siblings.length; i++) {
+          const sibling = siblings[i]!;
+          const at = i < index ? i : i + 1;
+          if (sibling.position !== at) replace(await adapter.updateNode(sibling.id, sibling.version, { position: at }));
+        }
+        return true;
+      });
+      if (!renumbered) return;
+      position = index;
+    }
+    const changes: { position: number; parentId?: string | null } = { position };
+    if (parentId !== node.parentId) changes.parentId = parentId;
+    const updated = await run(() => adapter.updateNode(id, node.version, changes));
+    if (updated) {
+      replace(updated);
+      reveal(updated.id);
+    }
+  }
+
+  /** Moves a node one place up (-1) or down (1) among its siblings. */
+  async function moveBy(id: string, delta: -1 | 1) {
+    const node = byId.value.get(id);
+    if (!node) return;
+    const index = siblingsOf(nodes.value, node.parentId).findIndex(n => n.id === id) + delta;
+    if (index < 0 || index >= siblingsOf(nodes.value, node.parentId).length) return;
+    await place(id, node.parentId, index);
+  }
+
   /** Opens a saved request in a tab, or focuses the tab that already holds it. */
   function open(id: string) {
     const node = byId.value.get(id);
@@ -575,6 +616,8 @@ export function createCollectionsState(api: ExplorerPluginApi, adapter: Collecti
     remove,
     duplicate,
     move,
+    place,
+    moveBy,
     open,
     requestSave,
     saveAs,

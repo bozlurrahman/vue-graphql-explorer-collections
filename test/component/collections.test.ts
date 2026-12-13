@@ -383,6 +383,109 @@ describe(`collections plugin on Vue ${vueMajor}`, () => {
     ).toBe(true);
   });
 
+  it('reorders and moves items by dragging, and with Move up / Move down', async () => {
+    const w = await mountExplorer();
+    const file = {
+      format: 'vue-graphql-explorer-collections',
+      version: 1,
+      collections: [
+        {
+          name: 'A',
+          children: [
+            { kind: 'request', name: 'one', request: { query: '{ a }' } },
+            { kind: 'request', name: 'two', request: { query: '{ b }' } },
+            { kind: 'folder', name: 'F', children: [] },
+          ],
+        },
+        { name: 'B', children: [] },
+      ],
+    };
+    await importText(w, JSON.stringify(file));
+    expect(treeLabels(w)).toEqual(['A', 'one', 'two', 'F', 'B']);
+
+    const row = (label: string) =>
+      Array.from(w.element.querySelectorAll<HTMLElement>('[role="treeitem"]')).find(
+        r => r.querySelector('.graphiql-tree-label')?.textContent?.trim() === label,
+      )!;
+    const pointer = (type: string, target: EventTarget, y: number) =>
+      target.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          pointerId: 1,
+          pointerType: 'mouse',
+          clientX: 10,
+          clientY: y,
+        }),
+      );
+    /** Drags `from` onto `to` at `offset` (0 top of the row, 1 bottom), as a browser would send it. */
+    async function dragTo(from: string, to: string, offset: number, finish: 'drop' | 'escape' = 'drop') {
+      const source = row(from);
+      const target = row(to);
+      vi.spyOn(target, 'getBoundingClientRect').mockReturnValue({
+        top: 100,
+        height: 20,
+        bottom: 120,
+        left: 0,
+        right: 200,
+        width: 200,
+        x: 0,
+        y: 100,
+      } as DOMRect);
+      const fromPoint = vi
+        .spyOn(document, 'elementFromPoint')
+        .mockReturnValue(target.querySelector('.graphiql-tree-label'));
+      pointer('pointerdown', source.querySelector('.graphiql-tree-label')!, 50);
+      pointer('pointermove', document, 100 + offset * 20);
+      await settle();
+      const indicator = w.element.querySelector('.gx-drop')?.className ?? null;
+      const label = w.element.querySelector('.gx-drag-label')?.textContent?.trim() ?? null;
+      if (finish === 'escape') {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      }
+      pointer('pointerup', document, 100 + offset * 20);
+      source.click(); // the click after the release must not open the request
+      fromPoint.mockRestore();
+      await settle();
+      return { indicator, label };
+    }
+
+    // "two" above "one".
+    const first = await dragTo('two', 'one', 0.1);
+    expect(first).toEqual({ indicator: 'gx-drop gx-drop-before', label: 'two' });
+    expect(treeLabels(w)).toEqual(['A', 'two', 'one', 'F', 'B']);
+    expect(w.element.querySelectorAll('.graphiql-tab')).toHaveLength(1); // no tab opened by the drag's click
+
+    // "one" into the folder F (middle of the row), then F into B.
+    expect((await dragTo('one', 'F', 0.5)).indicator).toBe('gx-drop gx-drop-inside');
+    expect(storedData()!.nodes.find(n => n.name === 'one')).toBeDefined();
+    await dragTo('F', 'B', 0.5);
+    const data = storedData()!.nodes as unknown as { id: string; name: string; parentId: string | null }[];
+    const id = (name: string) => data.find(n => n.name === name)!.id;
+    expect(data.find(n => n.name === 'F')!.parentId).toBe(id('B'));
+    expect(data.find(n => n.name === 'one')!.parentId).toBe(id('F'));
+
+    // Not allowed: a request onto the top level. No indicator, nothing changes. Escape cancels.
+    const before = JSON.stringify(storedData());
+    expect((await dragTo('two', 'B', 0.1)).indicator).toBeNull();
+    expect((await dragTo('B', 'A', 0.1, 'escape')).indicator).toBe('gx-drop gx-drop-before');
+    expect(JSON.stringify(storedData())).toBe(before);
+
+    // Keyboard way: the row menu.
+    const menuFor = async (label: string) => {
+      (row(label).querySelector('.gx-more') as HTMLElement).click();
+      await settle();
+      return w.element.querySelector('.gx-menu') as HTMLElement;
+    };
+    const items = (menu: HTMLElement) => Array.from(menu.querySelectorAll('button')).map(b => b.textContent?.trim());
+    expect(items(await menuFor('A'))).toContain('Move down');
+    expect(items(await menuFor('A'))).not.toContain('Move up');
+    clickButton(await menuFor('B'), 'Move up');
+    await settle();
+    expect(treeLabels(w).filter(l => l === 'A' || l === 'B')).toEqual(['B', 'A']);
+  });
+
   describe('server storage (url)', () => {
     let store: CollectionStore;
     let seen: (string | undefined)[];

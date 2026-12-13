@@ -9,7 +9,9 @@ import {
   UnStyledButton,
   type ExplorerPluginApi,
 } from 'vue-graphql-explorer/plugin';
+import { siblingsOf } from '../drag';
 import { stateFor } from '../state';
+import { useTreeDrag } from '../tree-drag';
 import EnvironmentSection from './EnvironmentSection.vue';
 import ImportDialog from './ImportDialog.vue';
 
@@ -21,6 +23,23 @@ const props = defineProps<Props>();
 const state = stateFor(props.api);
 // Top-level bindings, so the template unwraps the refs.
 const { nodes, tree, visibleExpanded, selected, loading, error, search, containers, byId } = state;
+
+// ── Drag and drop (COL-08) ───────────────────────────────────────────────────
+const treeBox = ref<HTMLElement | null>(null);
+/** Ids of the rows ExplorerTree renders, in its order (open groups only). */
+const rowIds = computed(() => {
+  const open = new Set(visibleExpanded.value);
+  const out: string[] = [];
+  const walk = (entries: typeof tree.value) => {
+    for (const entry of entries) {
+      out.push(entry.id);
+      if (entry.children && open.has(entry.id)) walk(entry.children);
+    }
+  };
+  walk(tree.value);
+  return out;
+});
+const dragView = useTreeDrag(treeBox, rowIds, state).view;
 
 function onSearch(event: Event) {
   search.value = (event.target as HTMLInputElement).value;
@@ -107,6 +126,19 @@ async function confirmMove() {
   const id = moveId.value;
   moveId.value = null;
   if (id && moveTarget.value) await state.move(id, moveTarget.value);
+}
+
+/** Move up / Move down in the row menu: the keyboard way to reorder. */
+function canMove(id: string, delta: -1 | 1) {
+  const node = byId.value.get(id);
+  if (!node) return false;
+  const siblings = siblingsOf(nodes.value, node.parentId);
+  const index = siblings.findIndex(n => n.id === id) + delta;
+  return index >= 0 && index < siblings.length;
+}
+async function moveItem(id: string, delta: -1 | 1) {
+  closeMenu();
+  await state.moveBy(id, delta);
 }
 
 async function duplicateItem(id: string) {
@@ -206,32 +238,53 @@ const indent = (depth: number) => '  '.repeat(depth);
           or Insomnia file.
         </p>
         <p v-else-if="!tree.length" class="gx-empty">Nothing matches.</p>
-        <ExplorerTree
-          v-else
-          :items="tree"
-          :expanded="visibleExpanded"
-          :selected="selected"
-          label="Collections"
-          @toggle="state.toggle"
-          @select="state.open"
-        >
-          <template #actions="{ item }">
-            <UnStyledButton
-              type="button"
-              class="gx-icon-button gx-more"
-              title="More actions"
-              :aria-label="'Actions for ' + item.label"
-              aria-haspopup="menu"
-              @click="openMenu(item.id, $event)"
-            >
-              ⋯
-            </UnStyledButton>
-          </template>
-        </ExplorerTree>
+        <div v-else ref="treeBox" class="gx-tree-box">
+          <ExplorerTree
+            :items="tree"
+            :expanded="visibleExpanded"
+            :selected="selected"
+            label="Collections"
+            @toggle="state.toggle"
+            @select="state.open"
+          >
+            <template #actions="{ item }">
+              <UnStyledButton
+                type="button"
+                class="gx-icon-button gx-more"
+                title="More actions"
+                :aria-label="'Actions for ' + item.label"
+                aria-haspopup="menu"
+                @click="openMenu(item.id, $event)"
+              >
+                ⋯
+              </UnStyledButton>
+            </template>
+          </ExplorerTree>
+          <div
+            v-if="dragView.indicator"
+            class="gx-drop"
+            :class="'gx-drop-' + dragView.indicator.zone"
+            :style="{
+              top: dragView.indicator.top + 'px',
+              height: dragView.indicator.height + 'px',
+              left: dragView.indicator.left + 'px',
+            }"
+            aria-hidden="true"
+          />
+        </div>
       </div>
     </section>
 
     <EnvironmentSection :api="api" />
+
+    <div
+      v-if="dragView.dragId"
+      class="gx-drag-label"
+      :style="{ top: dragView.y + 12 + 'px', left: dragView.x + 12 + 'px' }"
+      aria-hidden="true"
+    >
+      {{ dragView.dragLabel }}
+    </div>
 
     <ImportDialog :api="api" :open="importOpen" @close="importOpen = false" />
 
@@ -253,6 +306,12 @@ const indent = (depth: number) => '  '.repeat(depth);
       </li>
       <li v-if="menuNode.kind !== 'collection'" role="none">
         <button type="button" role="menuitem" @click="openMove(menuNode.id)">Move to…</button>
+      </li>
+      <li v-if="canMove(menuNode.id, -1)" role="none">
+        <button type="button" role="menuitem" @click="moveItem(menuNode.id, -1)">Move up</button>
+      </li>
+      <li v-if="canMove(menuNode.id, 1)" role="none">
+        <button type="button" role="menuitem" @click="moveItem(menuNode.id, 1)">Move down</button>
       </li>
       <li v-if="menuNode.kind === 'collection'" role="none">
         <button type="button" role="menuitem" @click="exportCollection(menuNode.id)">Export</button>
@@ -324,6 +383,43 @@ const indent = (depth: number) => '  '.repeat(depth);
   display: flex;
   justify-content: space-between;
   padding: var(--px-8) var(--px-12);
+}
+
+.gx-tree-box {
+  position: relative;
+}
+
+.gx-drop {
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+}
+
+.gx-drop-before,
+.gx-drop-after {
+  border-top: 2px solid hsl(var(--color-primary));
+  margin-top: -1px;
+}
+
+.gx-drop-inside {
+  border: 1px solid hsl(var(--color-primary));
+  border-radius: var(--border-radius-4);
+}
+
+.gx-drag-label {
+  background: hsl(var(--color-base));
+  border: 1px solid hsla(var(--color-neutral), var(--alpha-background-heavy));
+  border-radius: var(--border-radius-4);
+  box-shadow: var(--popover-box-shadow, 0 2px 8px rgba(0, 0, 0, 0.15));
+  font-size: var(--font-size-hint);
+  max-width: 240px;
+  overflow: hidden;
+  padding: var(--px-2, 2px) var(--px-8);
+  pointer-events: none;
+  position: fixed;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  z-index: 40;
 }
 
 .gx-collections-body {
@@ -425,6 +521,13 @@ const indent = (depth: number) => '  '.repeat(depth);
 </style>
 
 <style>
+/* While a tree row is dragged: no text selection, move cursor everywhere. */
+body.gx-dragging,
+body.gx-dragging * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+
 /* Dialog content: the dialogs are portalled to <body>, outside this component's scope. */
 .gx-field {
   display: flex;

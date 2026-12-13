@@ -306,8 +306,27 @@ Parsed in the browser, saved through the adapter (`/import` on the server for on
     unknown file, import through the server) and 16 on Vue 2.7; `test:server` 19 (database suites skipped); build;
     pack check; both playgrounds in headless Chrome against the demo server (file input, preview, import, server
     data without the secret, Export all download without secret or cookie): no console warnings.
-- [ ] **COL-08 Drag and drop** in the tree (move and reorder), in 1.0 (owner, 2026-12-07). Pointer events, not the
-  HTML5 drag API alone, so it works the same in Vue 2.7 and Vue 3 and can be tested; keyboard move stays (menu).
+- [x] **COL-08 Drag and drop** in the tree (move and reorder), in 1.0 (owner, 2026-12-07). Done 2026-12-08.
+  Pointer events, not the HTML5 drag API alone, so it works the same in Vue 2.7 and Vue 3 and can be
+  tested; keyboard move stays (menu).
+  - Done: `src/browser/drag.ts` (no DOM): `zoneAt` (groups: before / inside / after by the row's quarters; requests:
+    before / after), `dropPlace` (collections only at the top, folders and requests only inside a collection, never
+    into a request or into itself), `isSamePlace`, `positionAt` (halfway between the new neighbours; `null` when the
+    gap is under 1e-6, then the siblings are numbered again). `src/browser/tree-drag.ts`: native `pointerdown` and
+    capture `click` listeners on a box around the explorer's `ExplorerTree` (rows found by ARIA role `treeitem` in
+    render order, no core internals); 5 px before a drag starts; drop indicator (line or frame) and a label at the
+    pointer; a closed collection or folder opens after 700 ms of hover; the list scrolls near its edges; Escape
+    cancels; the click after a release does not open the row. Mouse and pen only: a touch drag still scrolls. Off
+    while searching. State `place(id, parentId, index)` (one `updateNode`, conflicts as before) and `moveBy`; row
+    menu Move up / Move down.
+  - Found: a Vue `@click.capture` on the box made Vue 3 drop the click on a row button rendered in the same
+    millisecond (Vue's handler time check; flaky in tests, possible in a browser). Native listeners now.
+  - Possible core addition later: a documented drag API on `ExplorerTree` (`draggable`, `canDrop`, `drop` event), so
+    plugins need not find rows by role and order.
+  - Checked: lint, typecheck, 75 tests on Vue 3 (6 drop-rule unit tests, a component test: reorder, into a folder,
+    folder into another collection, refused drop, Escape, no tab from the release click, Move up/down) and 17 on Vue
+    2.7; build; pack check; both playgrounds in headless Chrome with real mouse input against the demo server
+    (indicator, hover-open, collections reorder, refused drop, Escape, server positions): no console warnings.
 - [ ] **COL-09 intelli-app-operations.** Mount the handler in the Nest server (MariaDB via `mysql:`), admin-only
   `authorize`, add the plugin on `/admin/developer/explorer`. Tracked in that repository's plan.
 - [ ] **COL-10 Docs.** README (install, browser and server usage, every option, adapters, database URLs, security
@@ -381,8 +400,8 @@ Then update the status table below.
 | COL-04 | Environments | done 2026-12-07 (`043d5e6`) |
 | COL-05 | Server entry, SQLite, HTTP adapter; release 0.1.0 | built 2026-12-08; release 0.1.0 waits for core 0.3.0-beta.2 on npm |
 | COL-06 | PostgreSQL, MySQL/MariaDB, MongoDB stores         | done 2026-12-08 (`462dd6a`)                                |
-| COL-07 | Postman and Insomnia import; export               | done 2026-12-08                                            |
-| COL-08 | Drag and drop                                     | planned 2026-12-07; in 1.0                                 |
+| COL-07 | Postman and Insomnia import; export               | done 2026-12-08 (`e2517a6`)                                |
+| COL-08 | Drag and drop                                     | done 2026-12-08                                            |
 | COL-09 | intelli-app-operations integration                | planned 2026-12-07; tracked there                          |
 | COL-10 | Docs                                              | planned 2026-12-07                                         |
 | COL-11 | Post-response scripts (Postman style), sandboxed  | planned 2026-12-07; needs core `ui.addEditorTool`          |

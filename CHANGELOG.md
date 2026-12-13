@@ -50,6 +50,9 @@ maxBodyBytes })` (JSON REST for workspaces, nodes and environments; `authorize` 
   collections in one call per collection.
 - Export: Export all (collections and environments) and Export per collection, to a versioned JSON file without
   secret values or credential headers. `parseImport`, `buildExport` and `exportFileName` are exported.
+- Drag and drop in the collections tree: reorder items, move requests and folders into another collection or folder,
+  reorder collections. A line or frame shows where the item goes; a closed folder opens while you hover over it;
+  Escape cancels. Mouse and pen. Row menu: Move up and Move down, for the keyboard.
 - Demo server: `login(name, password: "demo")` and `me` (needs `Authorization: Bearer <token>`), to try it.
 - Secret environment values stay in this browser (the plugin's own storage); the adapter only gets the key.
 - A credential header whose value is only a placeholder (`"Authorization": "Bearer {{token}}"`) is saved with the
