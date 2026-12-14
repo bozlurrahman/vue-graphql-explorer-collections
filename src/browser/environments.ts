@@ -1,7 +1,7 @@
 // Environments of one collections plugin instance: the list, the active one, secret values, and the request hook
 // that fills `{{name}}` placeholders. Part of the plugin state (`stateFor(api).environments`).
 //
-// Secret values never go to the adapter (the server, later): the adapter gets the key with an empty value, and the
+// Secret values never go to the adapter (or the server): the adapter gets the key with an empty value, and the
 // value stays in this browser under the plugin's own storage (`api.storage`, key `secret-values`), like Postman's
 // "current value". Nothing here logs values.
 import { computed, ref, type Ref } from 'vue-demi';
@@ -196,5 +196,3 @@ export function createEnvironments(
 
   return { list, sorted, active, activeId, editor, setActive, load, draftOf, save, remove, setValues, fillRequest };
 }
-
-export type EnvironmentsState = ReturnType<typeof createEnvironments>;

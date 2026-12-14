@@ -46,8 +46,6 @@ const MIGRATIONS: string[] = [
    CREATE INDEX gx_environments_workspace ON gx_environments (workspace_id);`,
 ];
 
-export const SQLITE_SCHEMA_VERSION = MIGRATIONS.length;
-
 function migrate(db: Db) {
   db.exec('CREATE TABLE IF NOT EXISTS gx_schema (version INTEGER NOT NULL)');
   const row = db.prepare('SELECT version FROM gx_schema').get() as { version: number } | undefined;

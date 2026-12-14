@@ -1,5 +1,5 @@
-// `{{name}}` placeholders, as Postman and Insomnia write them. No DOM, no Vue: used by the browser entry and, later,
-// by the import mappers (COL-07).
+// `{{name}}` placeholders, as Postman and Insomnia write them. No DOM, no Vue: used by the browser entry and by the
+// import mappers (COL-07).
 
 /** `{{name}}`, spaces inside the braces allowed. Names: letters, digits, `_`, `-` and `.`. */
 const PLACEHOLDER = /\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}/g;
