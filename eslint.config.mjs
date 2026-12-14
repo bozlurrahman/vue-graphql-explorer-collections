@@ -16,7 +16,7 @@ export default tseslint.config(
   {
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
     rules: {
-      // Same relaxations as intelli-app-operations/nuxt/eslint.config.mjs.
+      // Allow both `<div />` and `<div></div>` in templates.
       'vue/html-self-closing': 'off',
       // Prettier owns template layout (printWidth 120); these two rules contradict it.
       'vue/max-attributes-per-line': 'off',

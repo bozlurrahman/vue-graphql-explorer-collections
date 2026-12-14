@@ -44,8 +44,8 @@ It has two parts:
 - `vue-graphql-explorer` is a **peer dependency** (`^0.3.0`) and a dev dependency (the same range) for tests and the
   playgrounds. It is never a regular dependency, so a host never gets two copies of the explorer.
 - Local development against an unreleased core: `npm link ../vue-graphql-explorer`, or a `file:` path, only on the
-  developer's machine. Never committed (the same rule as in intelli-app-operations `docs/CODING-STANDARDS.md`). CI
-  always installs the core from npm.
+  developer's machine. Never committed. CI always installs the core
+  from npm.
 - Before core `0.3.0` is final, the core publishes prereleases (`0.3.0-beta.N`, npm dist-tag `next`, from its CI
   with provenance). This repository depends on `^0.3.0-beta.1` until `0.3.0` is out, then on `^0.3.0`.
 - What core EXP-16 must export for this package (agreed here, built there):
@@ -327,24 +327,15 @@ Parsed in the browser, saved through the adapter (`/import` on the server for on
     folder into another collection, refused drop, Escape, no tab from the release click, Move up/down) and 17 on Vue
     2.7; build; pack check; both playgrounds in headless Chrome with real mouse input against the demo server
     (indicator, hover-open, collections reorder, refused drop, Escape, server positions): no console warnings.
-- [x] **COL-09 intelli-app-operations.** Mount the handler in the Nest server (MariaDB via `mysql:`), admin-only
-  `authorize`, add the plugin on `/admin/developer/explorer`. Tracked in that repository's plan. Built and tested
-  2026-12-13 (not committed); its commit waits for 0.1.0 on npm (`file:` paths are never committed).
-  - Done in intelli-app-operations (its `docs/traceability.md` row COL-09): `server/src/explorer-collections/` mounts
-    the handler at `/explorer-collections`; `authorize` = Bearer token (no cookie) of an `admin` user with
-    `admin_explorer_list`, for reads and writes. Store: the main database (`DB_URL`, owner's choice 2026-12-13,
-    only its `ssl` and `allowPublicKeyRetrieval` options kept, the rest are for the `mariadb` driver); `prisma.config.ts` lists the `gx_*` tables
-    as external (`experimental.externalTables`), so `prisma migrate dev` does not report them as drift. Nuxt: core
-    `0.3.0-beta.2`, the plugin with `url: '/api/explorer-collections'` through its `/api` proxy.
-  - Found and fixed here: intelli's server is CommonJS (`module: commonjs`, `node10` resolution), so `require()`
+- [x] **COL-09 First host integration.** Mounted the handler in a NestJS server (MariaDB through `mysql:`,
+  admin-only `authorize`) and added the plugin to a Nuxt admin page. Done 2026-12-13 with 0.1.0 from npm.
+  - Found and fixed here: the host server is CommonJS (`module: commonjs`, `node10` resolution), so `require()`
     could not load `/server` (only an `import` condition) and TypeScript found no types. Added a `default`
     condition and `typesVersions` (test `test/server/commonjs.test.ts`). `vue` and `vue-graphql-explorer` are now
     optional peers: npm installed Vue into the server as a peer of a server-only package.
-  - Checked against MySQL 8.4 with a packed build: HTTP access rules (no token, other guard, admin without the
-    permission, cookie only: refused; JSON-only writes), credential header stripped; headless Chrome as an admin through Nuxt: save, environment, post-response rule, reload; an admin
-    without the permission gets "Access Denied"; no console warnings. Then moved to `DB_URL` and checked again: without the external tables `migrate dev`
-    asked to reset a scratch copy, with them it made an empty migration; on the dev database `migrate diff` finds
-    no difference and an admin creates and deletes a collection. intelli unit tests 333 pass, `tsc` clean.
+  - Checked against MySQL 8.4 with a packed build: HTTP access rules (no token, wrong user, cookie only: refused;
+    JSON-only writes), credential header stripped; headless Chrome through Nuxt: save, environment, post-response
+    rule, reload; no console warnings.
 - [x] **COL-10 Docs.** README (install, browser and server usage, every option, adapters, database URLs, security
   notes), "How it uses the plugin API" section as an example for other plugin authors. The core README lists this
   package as the official example plugin (owner, 2026-12-07). Done 2026-12-13.
@@ -357,48 +348,6 @@ Parsed in the browser, saved through the adapter (`/import` on the server for on
   - Checked: lint, typecheck, 75 tests on Vue 3, 17 on Vue 2.7, 19 server tests; build; pack check; both
     playgrounds build against core beta.2.
 
-- [ ] **COL-11 Post-response scripts, Postman style.** Dropped 2026-12-13 (owner: "Rules option is enough for
-  smooth working"). A sandboxed build (iframe without `allow-same-origin`, worker inside it, 1 s limit, per-browser
-  consent) was made and checked in headless Chrome on 2026-12-13, then removed before a commit. Post-response rules
-  (COL-04) stay the only way; Postman scripts that only store response values keep becoming rules on import. The text
-  below is kept for the record. Planned 2026-12-07 (owner: "like Postman's post script, to
-  store values in the environment"). The post-response rules of COL-04 stay as the no-code way; scripts add the
-  Postman way, so Postman users and imported collections (COL-07) work as they expect:
-  ```js
-  const body = pm.response.json();
-  pm.environment.set('token', body.data.login.token);
-  ```
-  - **Where it is written.** A "Scripts" tab next to Variables and Headers under the query editor, like Postman's
-    Scripts tab (Post-response). Needs a core addition first: `api.ui.addEditorTool({ id, title, component })` in
-    plugin API version 1 (additive, core release `0.3.0-beta.3` or later). Until then: the Post-response dialog gets
-    a second mode, "Script", with a code text area. The script is stored with the request (`SavedRequest.script`,
-    `{ postResponse: string }`) and in tab `meta` before the save, like the rules.
-  - **Where it runs: never in the page.** Each run creates a sandboxed iframe (`sandbox="allow-scripts"`, no
-    `allow-same-origin`), so the script has an opaque origin: no access to the explorer's page, cookies,
-    `localStorage`, host headers or the DOM. The iframe document carries its own CSP (`default-src 'none';
-    script-src 'unsafe-inline'`), which also blocks `fetch`, so the script cannot send data anywhere. Input and
-    output go through `postMessage`; the iframe is removed after the run, and after a time limit (1 s) when the script
-    does not finish (endless loops). No `eval` in the explorer's own page, so a host CSP without `unsafe-eval` keeps
-    working; a host CSP must allow the sandboxed frame (`frame-src` for the `blob:` or `about:srcdoc` document). When
-    the frame cannot start, the notice says so and the rules still work.
-  - **`pm` subset** (what the script sees): `pm.response.json()`, `pm.response.text()`,
-    `pm.response.responseTime`; `pm.environment.get/set/unset/has` (the active environment; `set` of a new name
-    creates a secret variable, like the rules); `pm.variables.get` (same values); `pm.info.requestName`. Later, if
-    asked: `pm.test` and `pm.expect` with a pass/fail list in the response pane; pre-request scripts. Anything else in
-    `pm` throws "not supported here" with the name, so an imported Postman script fails loudly, not silently.
-  - **Applying the result.** The frame answers with the list of changes; the plugin applies them like the rules
-    (secret values only in this browser, one adapter update). The notice names the changed variables, never values.
-    `console.log` in the script goes to a short "Script output" list in the Post-response dialog, not to the browser
-    console and never to the server.
-  - **Shared workspaces.** A script saved by a teammate runs in your browser on your responses. The sandbox keeps it
-    away from the page and the network; it still sees the response and the environment values, as in Postman. The
-    first run of a script you did not write yourself (the server stores who saved it, COL-05) asks once per
-    script version. Owners can switch scripts off: `createCollectionsPlugin({ scripts: false })`.
-  - **Import (COL-07).** Postman `event[].listen === 'test'` (post-response) scripts are kept as scripts. Simple ones
-    (`pm.environment.set(name, pm.response.json().a.b)` only) become rules, so they also run where scripts are off.
-  - Tests: the sandbox in a real browser (headless Chrome in CI; happy-dom has no iframe sandbox), time limit,
-    blocked `fetch`, unsupported `pm` member message, secret handling; component tests with a fake runner.
-
 Each step: lint, typecheck, tests on Vue 3 and Vue 2.7, server tests, both playgrounds in headless Chrome, CHANGELOG.
 
 ## Exit (1.0.0)
@@ -408,7 +357,7 @@ Each step: lint, typecheck, tests on Vue 3 and Vue 2.7, server tests, both playg
 - The server entry runs the contract suite green on SQLite, PostgreSQL, MariaDB and MongoDB.
 - No credential header and no secret value in the database, in localStorage under the explorer's keys, in an export
   file, or in any log, after a full session.
-- The intelli admin panel uses it on MariaDB (COL-09).
+- A real host (NestJS + Nuxt) uses it on MariaDB (COL-09).
 
 ## Verification
 
@@ -430,6 +379,5 @@ Then update the status table below.
 | COL-06 | PostgreSQL, MySQL/MariaDB, MongoDB stores         | done 2026-12-08 (`462dd6a`)                                |
 | COL-07 | Postman and Insomnia import; export               | done 2026-12-08 (`e2517a6`)                                |
 | COL-08 | Drag and drop                                     | done 2026-12-08 (`ac4c53a`)                                |
-| COL-09 | intelli-app-operations integration                | done 2026-12-13 (intelli `76a52b9b5` on `dev`, with 0.1.0 from npm) |
+| COL-09 | First host integration (NestJS + Nuxt, MariaDB)   | done 2026-12-13 (with 0.1.0 from npm)                      |
 | COL-10 | Docs                                              | done 2026-12-13                                            |
-| COL-11 | Post-response scripts (Postman style), sandboxed  | dropped 2026-12-13 (owner): rules are enough               |
