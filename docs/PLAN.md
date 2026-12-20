@@ -168,8 +168,228 @@ Parsed in the browser, saved through the adapter (`/import` on the server for on
 
 - Postman collection v2.1: GraphQL bodies, folders, `{{var}}` placeholders, and environment files.
 - Insomnia v4: GraphQL requests, folders, environments.
-- Requests that are not GraphQL are skipped and counted in a summary.
+- Requests that are not GraphQL are skipped and counted in a summary (until COL-16, which imports them as REST
+  requests; see "REST requests" below).
 - Export to our own JSON format (versioned), which a team can commit to a repository and import again.
+
+## REST requests (COL-12 to COL-17)
+
+Planned 2026-12-17. Goal: save, send and organize REST (plain HTTP) requests next to GraphQL requests, in the same
+tree, with the same environments, post-response rules, save, import, export and server stores. Today the importers
+skip every request that is not GraphQL; after this work they keep it.
+
+### Owner's layout (2026-12-17)
+
+A REST request uses the explorer's own tab and editors, not a separate view:
+
+- A **URL bar** between the tab bar and the editors: the method (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`,
+  `OPTIONS`) in a select **before** the URL input.
+- The **query editor** holds the request body. A **body type** select above it: `none`, `JSON`, `text`, `XML`,
+  `form-data`, `x-www-form-urlencoded`, `binary`. JSON gets JSON highlighting and Prettify; text and XML are plain.
+  For `form-data` and `x-www-form-urlencoded` the editor area shows a key / value table instead; a `form-data` row
+  is text or file.
+- The **header editor** holds the headers (the same JSON text as for GraphQL).
+- The **variables editor** is disabled on REST tabs (shown greyed, with a tooltip).
+- The **response editor** shows the response body (JSON pretty-printed); the response line shows status, duration
+  and size, and a toggle shows the response headers.
+- **File picker:** a `form-data` file row and the `binary` body type open the browser's file picker.
+- Save (`Ctrl+S`), the unsaved dot, Prettify, post-response rules, environments and import work as for GraphQL.
+
+### Where the code lives
+
+All of the above is the explorer's own UI (tabs, editors, toolbar, response line), so the core must know about REST
+tabs. Core **EXP-18** (release `0.4.0`) adds REST tabs to the explorer; this package adds saving, environments,
+rules, import and export for them, through the plugin API as today.
+
+- Core EXP-18: tab kind `graphql | http`; URL bar; body type select and the form table with file rows; editor modes
+  (GraphQL language features off in REST tabs); sending with `fetch`; response line with status and headers;
+  History entries for REST sends (method, URL, no files, no credential headers). REST tabs are off unless the host
+  sets the prop `rest` or a plugin declares `rest: true`, so a host that only wants GraphQL sees no change. This
+  package declares `rest: true`.
+- Plugin API, additive (still `apiVersion` 1):
+  - `TabValues` and `PluginTab` get `kind`, `method`, `url`, `bodyType`, `formFields`; `body` is the query editor
+    text (`query` stays its name for GraphQL tabs).
+  - `ExplorerRequest` gets `kind`; REST requests carry `method`, `url`, `headers`, `bodyType`, `body`,
+    `formFields`, so `onBeforeRequest` fills placeholders in both kinds. Files are passed as `File` objects and
+    never stored.
+  - `ExplorerResponse` gets `status` and `responseHeaders` for REST, so post-response rules can read them.
+  - A plugin that only knows GraphQL checks `kind` and returns early.
+- Host headers go only to the origin of the `url` prop (core rule since EXP-13), for REST as for GraphQL. A REST
+  request to another origin gets no host token.
+
+### Data model (this package)
+
+- `SavedRequest` becomes a union. The current shape stays the GraphQL request, with no new field, so every saved
+  row and export file stays valid. New `HttpRequest`:
+  `{ type: 'http', method, url, headers, bodyType, body, formFields, description, captures? }`.
+  - `headers`: JSON text, as for GraphQL. `body`: editor text for `JSON`, `text`, `XML`.
+  - `formFields: { key, value, type: 'text' | 'file', enabled }[]`. A file row saves only its key and the file's
+    name, never its content: a file cannot be shared through the database or an export. After opening a saved
+    request, the user picks the file again; sending with a file row still empty stops with "Choose a file for
+    `avatar`". The same for `binary`.
+- Stores keep `request` as JSON text (SQL) or a sub-document (MongoDB): **no database migration**. Validation
+  (`src/server/validate.ts`) checks the union: URL up to 8 KiB, body like `LIMITS.query`, at most 100 form fields.
+- Secrets: credential headers are stripped as now (placeholder-only values stay). Also query parameters in the URL
+  and text form fields with a credential-like name (`api_key`, `access_token`, `token`, ...). The save dialog
+  suggests `{{name}}`.
+- Old servers: a `0.1.x` server validates only the GraphQL shape and would drop REST fields without an error. The
+  handler gets `GET /info` (`{ features: ['http'] }`); the HTTP adapter reads it once, and the browser refuses to save
+  a REST request to a server without `http`, with a message to upgrade the server package.
+- Export format `version: 2` only when the file holds a REST request; `version: 1` files are read as before. An old
+  plugin refuses version 2 with its existing "newer file" message instead of losing requests.
+
+### Environments and post-response rules
+
+- `{{name}}` is filled in the URL, headers, body and text form fields, through `onBeforeRequest` as for GraphQL.
+  A REST body is raw text, so a placeholder may stand anywhere (`{"id": {{id}}}`), like Postman. An unknown name
+  stops the request with the same message as for GraphQL.
+- Post-response rules read `{ status, headers, body }` for REST (`body.token`, `headers.x-request-id`); GraphQL
+  rules keep reading the result (`data.login.token`). Same dialog, same secret flag.
+
+### CORS and the optional relay (later, not in `0.2.0`)
+
+- A browser call to an API without CORS fails. The response pane names CORS as the likely cause.
+- Optional relay in this package's server: `createCollectionsHandler({ relay: { allow(url, req) } })` adds
+  `POST /relay`, which sends the request from the server. Off without `relay`. Server-side request forgery guards:
+  `allow` required; private, loopback and link-local addresses refused unless `allow` says yes after DNS lookup; no
+  redirect to another origin; 30 s and 5 MiB limits; browser cookies and host headers never forwarded; nothing
+  logged; `authorize(req, 'relay', workspaceId)` first. Needs a core hook to send a REST tab through it
+  (`requests.setHttpSender`, an additive core change made with the relay).
+
+### Import and export
+
+Goal: a REST request comes in through the same import as a GraphQL request, from every vendor format. Same file
+input, same preview, same Import button, same summary, same secret and size rules. For the user the only change is
+that far fewer requests are skipped.
+
+**One pipeline for every vendor.** Today each importer (`postman.ts`, `insomnia.ts`) decides "GraphQL or skip" on
+its own. With COL-16 a vendor module only reads its own file shape and returns neutral `VendorRequest` objects
+(`src/shared/import/common.ts`):
+
+```ts
+interface VendorRequest {
+  name: string;
+  description: string;
+  method: string;
+  url: string; // vendor placeholders already turned into {{name}}
+  headers: { name: string; value: string; enabled: boolean }[];
+  auth: VendorAuth | null; // after inheritance from folders and the collection
+  body: VendorBody; // none | raw (with language) | urlencoded | formdata | file | graphql | unknown
+  scripts: { preRequest: string[]; postResponse: string[] };
+}
+```
+
+One shared function, `toSavedRequest(request, notes)`, then applies the same steps to every vendor, so a rule is
+written and tested once:
+
+1. **Kind.** GraphQL when the body is a GraphQL body (Postman `graphql` mode, Insomnia `application/graphql`) or JSON
+   with a `query` string (today's `graphqlFromJsonBody`). A GraphQL request keeps today's shape: no URL, sent to
+   the explorer's endpoint. Every other request becomes an `HttpRequest`.
+2. **Placeholders.** Vendor syntax becomes `{{name}}` (Insomnia `{{ _.x }}` as today) in the URL, headers, body and
+   text form fields. Dynamic variables (Postman `{{$guid}}`, `{{$timestamp}}`, `{{$randomInt}}`, Insomnia template
+   tags) are not supported: they stay in the text and are counted in a note, so a send stops with the unknown-name
+   message instead of sending wrong data.
+3. **Auth to headers**, inherited auth included, as today for GraphQL:
+   - Bearer: `Authorization: Bearer {{token}}`. A placeholder token keeps its own name; a literal token becomes
+     `{{token}}` (rule 4).
+   - API key in a header: that header. API key in the query (new, REST only): a URL query parameter.
+   - Basic: `Authorization: Basic {{basicAuth}}`, plus an empty secret variable `basicAuth` in the imported
+     environment, with a note to put the Base64 of `user:password` there. Placeholders cannot be Base64-encoded at
+     send time without scripts (owner, 2026-12-20). A placeholder function such as `{{base64(user:password)}}`
+     may come later, not in `0.2.0`.
+   - Other types (OAuth 2, Digest, AWS Signature, Hawk, NTLM, ...): the request is kept without auth, and the note
+     counts it by type ("10 requests lost their OAuth 2 auth").
+4. **Credentials: one rule for headers, URL query parameters and text form fields** (owner, 2026-12-20). A
+   credential-like entry with a literal value keeps its place, and its value becomes a placeholder. The name comes
+   from the key: lower case, other characters than letters, digits and `_` become `_` (`X-API-Key` gives
+   `{{x_api_key}}`); `Authorization` gives `{{token}}` for Bearer and `{{basicAuth}}` for Basic. Each such name is
+   added as an empty secret variable to the imported environment (one named after the collection when the file has
+   none), and the note counts the replaced values. The literal value is never stored, shown or exported. Values that
+   are already only placeholders stay as they are. This changes today's import for GraphQL too: a literal
+   credential header used to be left out, now it becomes a placeholder. The save rule (COL-12) is unchanged: it
+   still runs on save, as a second guard.
+5. **Disabled entries.** Disabled headers and query parameters are left out (the headers text has no "disabled").
+   Disabled form rows are kept with `enabled: false`, since the data model has that flag.
+6. **Files.** A file row or binary body keeps only the base name of the file (`avatar.png`), never the exporter's
+   local path (`/home/alice/...` would leak folder and user names). The note says how many requests need their
+   files chosen again.
+7. **Limits.** The same `LIMITS` as the server validation (URL 8 KiB, body like `LIMITS.query`, 100 form fields). A
+   request over a limit is skipped and counted, as today.
+8. **Post-response scripts to rules.** As today for GraphQL, and for REST also
+   `pm.response.headers.get('X-Request-Id')` (rule on `headers.x-request-id`) and `pm.response.code` (rule on
+   `status`). Anything else in a script, and every pre-request script, is counted, not imported.
+
+**Mapping per vendor:**
+
+| Our field                | Postman v2.0 / v2.1                                                      | Insomnia v4                                          |
+| ------------------------ | ------------------------------------------------------------------------ | ---------------------------------------------------- |
+| method                   | `request.method` (default `GET`)                                         | `method`                                             |
+| URL                      | `url.raw`, else built from `protocol`, `host`, `path`, enabled `query`; `:id` path variables from `url.variable` (value, or `{{id}}` when empty) | `url` plus enabled `parameters`                      |
+| headers                  | enabled `header[]`                                                       | `headers[]` without `disabled`                       |
+| `JSON`, `text`, `XML`    | `raw` with `options.raw.language` `json`, `text`, `xml` (`html`, `javascript` as text; no language: from the `Content-Type` header, else text) | `mimeType` `application/json`, `text/plain`, `application/xml` or `text/xml` |
+| `x-www-form-urlencoded`  | `urlencoded[]`                                                           | `application/x-www-form-urlencoded` `params[]`       |
+| `form-data`              | `formdata[]`, text and file rows (file name from `src`)                  | `multipart/form-data` `params[]`, `type: 'file'` rows (`fileName`) |
+| `binary`                 | `file` mode (`file.src`)                                                 | `body.fileName`                                      |
+| `none`                   | no body, empty body                                                      | no body                                              |
+| GraphQL (today's shape)  | `graphql` mode, or JSON with `query`                                     | `application/graphql`, or JSON with `query`          |
+| description              | `request.description` (string or `{ content }`)                          | `description`                                        |
+| skipped, counted         | unknown body modes; saved examples (`response[]`)                        | `grpc_request`, `websocket_request`, unknown `mimeType` |
+
+**Preview and summary.** The preview tree shows the method before each REST request, like the panel. The summary
+counts by kind: "Shop API: 34 requests (12 GraphQL, 22 REST), 2 skipped", then the notes (auth lost, dynamic
+variables, files to choose again, scripts not imported). Names and counts only, never values, as today.
+
+**Where it is stored.** Same adapters, same `importNodes`, same one `POST /import` per collection. The server checks
+the whole tree against the union (COL-12) before it writes. A server without `http` in `GET /info`: the preview
+says that this server stores GraphQL requests only and names the package to upgrade; Import then offers "Import
+GraphQL requests only", and the REST requests are listed as skipped. Nothing is dropped without a message.
+
+**Environments.** Postman environment files, Postman collection variables and Insomnia environments import as today.
+New: their `baseUrl`-style variables now matter, because REST URLs use them (`{{baseUrl}}/books`).
+
+**Adding a vendor.** A vendor is one module in `src/shared/import/` with `detect(data)` and
+`read(data, notes)` that returns collections of `VendorRequest`. `parseImport` keeps the list of vendors. All rules
+above stay in the shared code, so a new vendor cannot skip the credential, file or size rules.
+
+**Own format:** `version: 2` (see above). Round trip: a Postman file imported, exported and imported again gives the
+same tree.
+
+**Tests.** Fixtures in `test/fixtures/import/`, exported from the vendors' own apps (Postman v2.0 and v2.1,
+Insomnia v4), with fake values only. One test per mapping row; one test that runs the shared rules (credentials,
+files, limits, placeholders, disabled entries) on every vendor fixture; the round trip; a component test that
+imports a mixed Postman collection, opens a REST request and sends it to the demo REST API (COL-14).
+
+Later, not in this plan: paste a cURL command, copy a request as cURL, more vendors (COL-18).
+
+### Panel
+
+- Request rows show the method (`GET`, `POST`) before the name; GraphQL rows show nothing new.
+- "New request" in a collection's menu asks GraphQL or REST.
+- Move, drag and drop, search and conflicts work the same for both kinds.
+
+### Not in this plan
+
+WebSocket, SSE and gRPC requests, a cookie jar, OAuth 2 flows, scripts, code generation, a params table (query
+parameters are edited in the URL).
+
+### Owner's decisions (2026-12-17)
+
+- Versions: core `0.4.0` for EXP-18, this package `0.2.0` with the peer range `^0.4.0`.
+- The relay is **not** in `0.2.0`. It comes later, when a host needs an API without CORS, designed against that
+  host's needs. `0.2.0` shows the CORS message only.
+- REST tabs are **off by default** in the core, so a core upgrade changes nothing for GraphQL-only hosts. The host
+  turns them on with the prop `rest`, or a plugin does (`rest: true` on the plugin object). This package sets it,
+  so installing the collections plugin is enough: imported or saved REST requests always open.
+
+### Owner's decisions (2026-12-20, import)
+
+- Basic auth imports as `Authorization: Basic {{basicAuth}}` plus an empty secret variable `basicAuth`; the user puts
+  the Base64 of `user:password` there. A placeholder function (`{{base64(...)}}`) is a possible later step, not in
+  `0.2.0`.
+- Literal credentials become placeholders, with one rule for headers, URL query parameters and text form fields
+  (import rule 4). This also changes the GraphQL import: a literal credential header is no longer left out but
+  replaced by a placeholder.
+- No new import source in `0.2.0`. After it, HAR and Insomnia v5 YAML come first (COL-18).
 
 ## Steps
 
@@ -348,6 +568,36 @@ Parsed in the browser, saved through the adapter (`/import` on the server for on
   - Checked: lint, typecheck, 75 tests on Vue 3, 17 on Vue 2.7, 19 server tests; build; pack check; both
     playgrounds build against core beta.2.
 
+- [ ] **COL-12 Data model and server for REST requests.** Planned 2026-12-17. `HttpRequest` in
+  `src/shared/types.ts` (file rows keep key and file name only), validation of the union, credential rule for URL
+  query parameters and form fields, `GET /info`, the adapter check before a REST save, export `version: 2`. Contract
+  suite gets REST requests on every store.
+- [ ] **COL-13 Save and open REST tabs.** Planned 2026-12-17. Needs core EXP-18 (`0.4.0`). Save dialog, `Ctrl+S`,
+  unsaved dot and conflicts for REST tabs; opening a saved REST request; method on tree rows; "New request" asks
+  the kind; "choose the file again" note after opening a request with file rows.
+- [ ] **COL-14 Environments and post-response rules for REST.** Planned 2026-12-17. Placeholder fill in URL, headers,
+  body and form fields; unknown-name stop; rules on `{ status, headers, body }`. Demo server: a small REST API
+  (`/api/books`, with CORS, a login that returns a token, an upload route for form-data and binary).
+- [ ] **COL-15 Relay (optional).** Planned 2026-12-17; later, not in `0.2.0` (owner, 2026-12-17). Starts when a host
+  needs it. `relay.allow`, `POST /relay`, address and redirect checks,
+  limits, `authorize(..., 'relay', ...)`, sender through `requests.setHttpSender` (new core hook). Handler tests over real
+  `node:http` for each refusal. Demo server: a second REST API without CORS, reached only through the relay.
+- [ ] **COL-16 Import and export of REST requests.** Planned 2026-12-17, detailed 2026-12-20. Postman and Insomnia
+  requests that are not GraphQL become `HttpRequest` through the same import as GraphQL ("REST requests / Import
+  and export" above). First refactor: `postman.ts` and `insomnia.ts` return `VendorRequest`, and the shared
+  `toSavedRequest` holds today's GraphQL rules (no behaviour change; today's 15 import tests stay green). Then the
+  credential rule (literal values become placeholders plus empty secret variables, for headers too; the tests that
+  expect a left-out header change), the REST mapping (method, URL with path and query, all body types, file rows by
+  base name, Basic and API-key-in-query auth, header and status rules from scripts), preview counts by kind, the "GraphQL only" path for a server without
+  `http`, own format version 2 and the round trip. Vendor fixtures in `test/fixtures/import/`.
+- [ ] **COL-18 More import sources.** Proposed 2026-12-20; after `0.2.0`, not in it (owner, 2026-12-20). Each is one
+  vendor module on the COL-16 pipeline, so it gets every shared rule. First: HAR 1.2 (browser DevTools "Save all as
+  HAR"; cookies and `Set-Cookie` always dropped, since a HAR holds live sessions) and Insomnia v5 YAML (today only a
+  message; needs a YAML parser). Later candidates: Hoppscotch collections (REST and GraphQL), OpenAPI 3 / Swagger 2 (one request per operation, example
+  bodies, `{{baseUrl}}` from `servers`), Thunder Client, Bruno (`.bru` files: needs a folder or zip input).
+- [ ] **COL-17 Docs and release `0.2.0`.** Planned 2026-12-17. README (REST requests, file rows, CORS, `GET /info`,
+  format version 2), CHANGELOG, peer range `^0.4.0`, a host check like COL-09.
+
 Each step: lint, typecheck, tests on Vue 3 and Vue 2.7, server tests, both playgrounds in headless Chrome, CHANGELOG.
 
 ## Exit (1.0.0)
@@ -381,3 +631,10 @@ Then update the status table below.
 | COL-08 | Drag and drop                                     | done 2026-12-08 (`ac4c53a`)                                |
 | COL-09 | First host integration (NestJS + Nuxt, MariaDB)   | done 2026-12-13 (with 0.1.0 from npm)                      |
 | COL-10 | Docs                                              | done 2026-12-13                                            |
+| COL-12 | REST: data model, server, `GET /info`             | planned 2026-12-17                                         |
+| COL-13 | REST: save and open (needs core EXP-18)           | planned 2026-12-17                                         |
+| COL-14 | REST: environments, post-response rules           | planned 2026-12-17                                         |
+| COL-15 | REST: relay (optional)                            | later, not in 0.2.0 (owner, 2026-12-17)                    |
+| COL-16 | REST: Postman and Insomnia import, format v2      | planned 2026-12-17; import pipeline detailed 2026-12-20    |
+| COL-17 | REST: docs, release 0.2.0                         | planned 2026-12-17                                         |
+| COL-18 | More import sources (HAR, Insomnia v5 first)      | after 0.2.0 (owner, 2026-12-20)                            |
