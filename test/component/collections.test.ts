@@ -6,6 +6,7 @@ import { GraphqlExplorer } from 'vue-graphql-explorer';
 import { flushPromises, mountComponent, vueMajor } from '#mount';
 import { createCollectionsPlugin } from '../../src/index';
 import { createCollectionsHandler, createStore, type CollectionStore } from '../../src/server/index';
+import type { GraphqlRequest } from '../../src/shared/types';
 import { handlerFetch } from '../server/handler-fetch';
 
 const introspection = {
@@ -319,14 +320,15 @@ describe(`collections plugin on Vue ${vueMajor}`, () => {
   });
 
   /** Pastes `text` into the import dialog and presses Import. Returns the dialog text before the import. */
-  async function importText(w: Wrapper, text: string) {
+  async function importText(w: Wrapper, text: string, button = 'Import') {
     await openPanel(w);
     await w.find('button[aria-label="Import"]').trigger('click');
     await settle();
     const box = dialog('Import')!;
     await type(box.querySelector('textarea')!, text);
+    await settle();
     const preview = box.textContent ?? '';
-    clickButton(box, 'Import');
+    clickButton(box, button);
     await settle();
     return preview;
   }
@@ -334,12 +336,17 @@ describe(`collections plugin on Vue ${vueMajor}`, () => {
   it('imports a Postman collection and exports without secrets', async () => {
     const w = await mountExplorer();
     const preview = await importText(w, postmanFile);
-    expect(preview).toContain('Postman collection: 1 collection, 1 request, 1 environment.');
-    expect(preview).toContain('Shop / Health');
-    expect(preview).toContain('1 credential header was left out');
+    expect(preview).toContain('Postman collection: 1 collection, 2 requests (1 GraphQL, 1 REST), 1 environment.');
+    expect(preview).not.toContain('Left out');
+    expect(preview).toContain('1 credential value was replaced by placeholders ({{token}})');
     expect(dialog('Import')).toBeNull();
-    expect(treeLabels(w)).toEqual(['Shop', 'Auth']);
-    expect(storedData()!.nodes.map(n => n.name)).toEqual(['Shop', 'Auth', 'Login']);
+    expect(treeLabels(w)).toEqual(['Shop', 'Auth', 'Health']);
+    expect(storedData()!.nodes.map(n => n.name)).toEqual(['Shop', 'Auth', 'Login', 'Health']);
+    expect(storedData()!.nodes.find(n => n.name === 'Login')!.request!.headers).toContain('Bearer {{token}}');
+    expect(storedData()!.nodes.find(n => n.name === 'Health')!.request).toMatchObject({
+      type: 'http',
+      method: 'GET',
+    });
     expect(JSON.stringify(storedData())).not.toContain('literal-token');
     // The credential-like variable is secret: its value is in this browser only, not in the collections data.
     expect(localStorage.getItem('graphiql:plugin:collections:local-data')).not.toContain('imported-secret');
@@ -358,7 +365,9 @@ describe(`collections plugin on Vue ${vueMajor}`, () => {
     await w.find('button[aria-label="Export all"]').trigger('click');
     expect(clicked).toHaveBeenCalledTimes(1);
     const file = JSON.parse(await blob!.text());
+    expect(file.version).toBe(2);
     expect(file.collections[0].children[0].children[0].name).toBe('Login');
+    expect(file.collections[0].children[1].request).toMatchObject({ type: 'http', method: 'GET' });
     expect(file.environments[0].variables).toEqual([
       { key: 'shop', value: '7', secret: false },
       { key: 'token', value: '', secret: true },
@@ -366,7 +375,7 @@ describe(`collections plugin on Vue ${vueMajor}`, () => {
 
     // Importing the export again adds a second copy and a second environment name.
     const again = await importText(w, JSON.stringify(file));
-    expect(again).toContain('Collections export: 1 collection, 1 request, 1 environment.');
+    expect(again).toContain('Collections export: 1 collection, 2 requests (1 GraphQL, 1 REST), 1 environment.');
     expect(treeLabels(w).filter(l => l === 'Shop')).toHaveLength(2);
     expect(w.element.querySelector('section[aria-label="Environment"]')!.textContent).toContain('Shop variables 2');
   });
@@ -536,19 +545,23 @@ describe(`collections plugin on Vue ${vueMajor}`, () => {
       expect(saved.request!.headers).not.toContain('secret');
 
       // A teammate saves the same request; Ctrl+S here then asks.
-      await store.updateNode(saved.id, saved.version, { request: { ...saved.request!, query: '{ theirs }' } });
+      await store.updateNode(saved.id, saved.version, {
+        request: { ...(saved.request as GraphqlRequest), query: '{ theirs }' },
+      });
       await type(queryEditor(w), 'query Mine { books }');
       await pressCtrlS(w);
       const conflictDialog = dialog('Changed elsewhere')!;
       expect(conflictDialog.textContent).toContain('Someone else saved "Books"');
       clickButton(conflictDialog, 'Overwrite');
       await settle();
-      expect((await store.getNode(saved.id))!.request!.query).toBe('query Mine { books }');
+      expect(((await store.getNode(saved.id))!.request as GraphqlRequest).query).toBe('query Mine { books }');
       expect((await store.getNode(saved.id))!.version).toBe(3);
 
       // Load the saved version instead.
       const now = (await store.getNode(saved.id))!;
-      await store.updateNode(now.id, now.version, { request: { ...now.request!, query: '{ theirs }' } });
+      await store.updateNode(now.id, now.version, {
+        request: { ...(now.request as GraphqlRequest), query: '{ theirs }' },
+      });
       await type(queryEditor(w), 'query Mine2 { books }');
       await pressCtrlS(w);
       clickButton(dialog('Changed elsewhere')!, 'Load saved version');
@@ -575,13 +588,34 @@ describe(`collections plugin on Vue ${vueMajor}`, () => {
       const imports = fetchSpy.mock.calls.filter(([url]) => String(url).endsWith('/import'));
       expect(imports).toHaveLength(1);
       const [workspace] = await store.listWorkspaces();
-      expect((await store.listNodes(workspace!.id)).map(n => n.name)).toEqual(['Shop', 'Auth', 'Login']);
+      expect((await store.listNodes(workspace!.id)).map(n => n.name)).toEqual(['Shop', 'Auth', 'Login', 'Health']);
+      const health = (await store.listNodes(workspace!.id)).find(n => n.name === 'Health')!;
+      expect(health.request).toMatchObject({ type: 'http', method: 'GET' });
       const [env] = await store.listEnvironments(workspace!.id);
       expect(env!.variables).toEqual([
         { key: 'shop', value: '7', secret: false },
         { key: 'token', value: '', secret: true },
       ]);
-      expect(treeLabels(w)).toEqual(['Shop', 'Auth']);
+      expect(treeLabels(w)).toEqual(['Shop', 'Auth', 'Health']);
+    });
+
+    it('imports GraphQL requests only into a server from before REST requests', async () => {
+      const w = await mountExplorer(createCollectionsPlugin({ url: '/explorer-collections' }), {
+        'x-host-auth': 'yes',
+      });
+      // A 0.1.x server has no `GET /info`.
+      const current = globalThis.fetch;
+      vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+        String(input).endsWith('/info')
+          ? Promise.resolve(new Response('{"error":"Not found."}', { status: 404 }))
+          : current(input, init),
+      );
+      const preview = await importText(w, postmanFile, 'Import GraphQL requests only');
+      expect(preview).toContain('This collections server stores GraphQL requests only.');
+      expect(preview).toContain('Left out (1):');
+      expect(preview).toContain('Shop / Health');
+      const [workspace] = await store.listWorkspaces();
+      expect((await store.listNodes(workspace!.id)).map(n => n.name)).toEqual(['Shop', 'Auth', 'Login']);
     });
 
     it('says so when the server allows no workspace', async () => {

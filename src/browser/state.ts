@@ -8,10 +8,11 @@ import {
   type PluginTab,
 } from 'vue-graphql-explorer/plugin';
 import { buildExport, createTrees, exportFileName } from '../shared/export';
-import type { ImportResult } from '../shared/import';
+import { withoutHttpRequests, type ImportResult } from '../shared/import';
 import { isPlaceholderOnly } from '../shared/placeholders';
 import { readPath, valueText } from '../shared/response-path';
-import type { CollectionNode, ResponseCapture, SavedRequest, Workspace } from '../shared/types';
+import { isHttpRequest } from '../shared/requests';
+import type { CollectionNode, GraphqlRequest, ResponseCapture, SavedRequest, Workspace } from '../shared/types';
 import { ConflictError, type CollectionsAdapter } from './adapters/types';
 import { positionAt, siblingsOf } from './drag';
 import { createEnvironments } from './environments';
@@ -89,7 +90,7 @@ export function headersToSave(text: string): string {
 }
 
 /** The request a tab holds, as it would be saved (credential headers removed, placeholders kept). */
-export function requestFromTab(tab: PluginTab, description = ''): SavedRequest {
+export function requestFromTab(tab: PluginTab, description = ''): GraphqlRequest {
   return {
     query: tab.query,
     variables: tab.variables,
@@ -102,7 +103,8 @@ export function requestFromTab(tab: PluginTab, description = ''): SavedRequest {
 
 /** True when the tab text differs from the saved request (operation name and description do not count). */
 export function differs(tab: PluginTab, request: SavedRequest | undefined): boolean {
-  if (!request) return false;
+  // REST requests open in REST tabs (core EXP-18, COL-13); a GraphQL tab never holds one.
+  if (!request || isHttpRequest(request)) return false;
   const now = requestFromTab(tab);
   const norm = (s: string | null | undefined) => (s ?? '').trim();
   return (
@@ -354,13 +356,18 @@ export function createCollectionsState(api: ExplorerPluginApi, adapter: Collecti
     const node = byId.value.get(id);
     if (!node || node.kind !== 'request' || !node.request) return;
     selected.value = id;
-    const meta = metaFor(node, node.request.captures ?? []);
+    const request = node.request;
+    if (isHttpRequest(request)) {
+      api.ui.notify(`"${node.name}" is a REST request. REST requests open with vue-graphql-explorer 0.4.0.`, 'error');
+      return;
+    }
+    const meta = metaFor(node, request.captures ?? []);
     api.tabs.open(
       {
-        query: node.request.query,
-        variables: node.request.variables,
-        headers: node.request.headers,
-        operationName: node.request.operationName,
+        query: request.query,
+        variables: request.variables,
+        headers: request.headers,
+        operationName: request.operationName,
       },
       { meta, focusExisting: tab => tabMeta(tab)?.nodeId === node.id },
     );
@@ -428,12 +435,14 @@ export function createCollectionsState(api: ExplorerPluginApi, adapter: Collecti
       await saveInPlace(tab, current);
       return;
     }
+    const saved = current.request;
+    if (isHttpRequest(saved)) return;
     api.tabs.update(tab.id, {
-      query: current.request.query,
-      variables: current.request.variables,
-      headers: current.request.headers,
-      operationName: current.request.operationName,
-      meta: metaFor(current, current.request.captures ?? []),
+      query: saved.query,
+      variables: saved.variables,
+      headers: saved.headers,
+      operationName: saved.operationName,
+      meta: metaFor(current, saved.captures ?? []),
     });
   }
 
@@ -529,15 +538,16 @@ export function createCollectionsState(api: ExplorerPluginApi, adapter: Collecti
    * environments are added under free names. Secret values go to this browser only. Returns the counts, or
    * undefined when the collections could not be saved (the error was shown).
    */
-  async function applyImport(result: ImportResult) {
+  async function applyImport(result: ImportResult, { graphqlOnly = false } = {}) {
     if (!workspaceId.value) return undefined;
     const wid = workspaceId.value;
+    const collections = graphqlOnly ? withoutHttpRequests(result.collections).collections : result.collections;
     const created = await run(() =>
       adapter.importNodes
-        ? adapter.importNodes(wid, result.collections)
+        ? adapter.importNodes(wid, collections)
         : createTrees(
             wid,
-            result.collections,
+            collections,
             input => adapter.createNode(input),
             (id, v) => adapter.removeNode(id, v),
           ),
@@ -562,6 +572,19 @@ export function createCollectionsState(api: ExplorerPluginApi, adapter: Collecti
       requests: created.filter(n => n.kind === 'request').length,
       environments: environmentCount,
     };
+  }
+
+  /**
+   * True when the storage holds REST requests (`GET /info` lists `http`). False for a server from before REST
+   * requests; also false when the server cannot be reached, so nothing is sent that it might drop.
+   */
+  async function supportsHttp(): Promise<boolean> {
+    if (!adapter.features) return true;
+    try {
+      return (await adapter.features()).includes('http');
+    } catch {
+      return false;
+    }
   }
 
   /** The export file for one collection (`rootId`), or for every collection and environment. */
@@ -629,6 +652,7 @@ export function createCollectionsState(api: ExplorerPluginApi, adapter: Collecti
     requestStarted,
     applyCaptures,
     applyImport,
+    supportsHttp,
     exportFile,
   };
   states.set(api, state);

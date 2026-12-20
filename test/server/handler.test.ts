@@ -259,3 +259,87 @@ describe('createCollectionsHandler', () => {
     expect((await call('POST', '/import', { workspaceId: wid, collections: [tree] })).status).toBe(403);
   });
 });
+
+describe('REST requests (COL-12)', () => {
+  it('answers GET /info with the http feature, without asking authorize', async () => {
+    const authorize = vi.fn(() => false);
+    await start({ authorize });
+    const res = await call('GET', '/info');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ features: ['http'] });
+    expect(authorize).not.toHaveBeenCalled();
+  });
+
+  it('validates REST requests and removes literal credentials from the URL, headers and form rows', async () => {
+    await start();
+    const c = await call('POST', '/nodes', { workspaceId: wid, parentId: null, kind: 'collection', name: 'C' });
+    const created = await call('POST', '/nodes', {
+      workspaceId: wid,
+      parentId: c.body.id,
+      kind: 'request',
+      name: 'Books',
+      request: {
+        type: 'http',
+        method: 'POST',
+        url: '{{baseUrl}}/books?api_key=abc123&author=ann&token={{token}}#top',
+        headers: '{"Authorization": "Bearer literal", "X-Key": "{{key}}", "Accept": "*/*"}',
+        bodyType: 'x-www-form-urlencoded',
+        formFields: [
+          { key: 'password', value: 'hunter2', type: 'text', enabled: true },
+          { key: 'name', value: 'x' },
+          { key: 'avatar', value: 'a.png', type: 'file', enabled: false },
+        ],
+      },
+    });
+    expect(created.status).toBe(201);
+    expect(created.body.request).toEqual({
+      type: 'http',
+      method: 'POST',
+      url: '{{baseUrl}}/books?author=ann&token={{token}}#top',
+      headers: JSON.stringify({ 'X-Key': '{{key}}', Accept: '*/*' }, null, 2),
+      bodyType: 'x-www-form-urlencoded',
+      body: '',
+      formFields: [
+        { key: 'name', value: 'x', type: 'text', enabled: true },
+        { key: 'avatar', value: 'a.png', type: 'file', enabled: false },
+      ],
+      fileName: '',
+      description: '',
+    });
+    expect(JSON.stringify(await store.listNodes(wid))).not.toMatch(/abc123|literal|hunter2/);
+
+    const bad = async (request: unknown) =>
+      (await call('POST', '/nodes', { workspaceId: wid, parentId: c.body.id, kind: 'request', name: 'X', request }))
+        .body.error;
+    expect(await bad({ type: 'http', method: 'TRACE' })).toMatch(/request.method/);
+    expect(await bad({ type: 'http', bodyType: 'yaml' })).toMatch(/request.bodyType/);
+    expect(await bad({ type: 'http', url: 'x'.repeat(8 * 1024 + 1) })).toMatch(/request.url/);
+    expect(await bad({ type: 'http', formFields: Array(101).fill({ key: 'a' }) })).toMatch(/at most 100/);
+    expect(await bad({ type: 'http', formFields: [{ key: 'a', type: 'blob' }] })).toMatch(/text or file/);
+    expect(await bad({ type: 'soap' })).toMatch(/graphql or http/);
+  });
+
+  it('imports trees with REST requests', async () => {
+    await start();
+    const res = await call('POST', '/import', {
+      workspaceId: wid,
+      collections: [
+        {
+          name: 'Mixed',
+          children: [
+            { kind: 'request', name: 'G', request: { query: '{ a }' } },
+            { kind: 'request', name: 'H', request: { type: 'http', method: 'DELETE', url: '/x/{{id}}' } },
+          ],
+        },
+      ],
+    });
+    expect(res.status).toBe(201);
+    const nodes = res.body as CollectionNode[];
+    expect(nodes.find(n => n.name === 'H')!.request).toMatchObject({
+      type: 'http',
+      method: 'DELETE',
+      url: '/x/{{id}}',
+    });
+    expect(nodes.find(n => n.name === 'G')!.request).toMatchObject({ query: '{ a }' });
+  });
+});

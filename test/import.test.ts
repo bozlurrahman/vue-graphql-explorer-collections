@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildExport, createTrees, exportFileName } from '../src/shared/export';
 import { parseImport, scriptToCaptures } from '../src/shared/import';
-import type { CollectionNode, NewNode } from '../src/shared/types';
+import type { CollectionNode, GraphqlRequest, NewNode } from '../src/shared/types';
 
 const postman = {
   info: {
@@ -125,7 +125,7 @@ const insomnia = {
 describe('Postman import', () => {
   const result = parseImport(JSON.stringify(postman));
 
-  it('keeps folders and GraphQL requests, skips the rest', () => {
+  it('keeps folders, GraphQL and REST requests', () => {
     expect(result.format).toBe('postman');
     const [collection] = result.collections;
     expect(collection!.name).toBe('Shop API');
@@ -133,17 +133,23 @@ describe('Postman import', () => {
       ['folder', 'Auth'],
       ['request', 'Products'],
       ['request', 'Legacy token'],
+      ['request', 'Health'],
       ['request', 'Basic'],
     ]);
-    expect(result.skipped).toEqual(['Shop API / Health']);
+    expect(result.skipped).toEqual([]);
+    const health = collection!.children![3]!.request!;
+    expect(health).toMatchObject({ type: 'http', method: 'GET', url: '{{baseUrl}}/health', bodyType: 'none' });
+    // Inherited Bearer auth from the collection, as for GraphQL.
+    expect(JSON.parse(health.headers)).toEqual({ Authorization: 'Bearer {{token}}' });
   });
 
   it('maps bodies, headers, inherited auth and simple test scripts', () => {
     const [auth, products, legacy] = result.collections[0]!.children!;
-    const login = auth!.children![0]!.request!;
+    const login = auth!.children![0]!.request as GraphqlRequest;
     expect(login.query).toBe('mutation { login { token } }');
     expect(login.variables).toBe('{"user": "{{user}}"}');
-    expect(JSON.parse(login.headers)).toEqual({ 'X-Client': 'web' }); // noauth; Cookie left out; disabled left out
+    // noauth; the literal Cookie becomes a placeholder; disabled left out.
+    expect(JSON.parse(login.headers)).toEqual({ 'X-Client': 'web', Cookie: '{{cookie}}' });
     expect(login.captures).toEqual([
       { variable: 'token', path: 'data.login.token', secret: true },
       { variable: 'first', path: 'data.items[0].id', secret: true },
@@ -153,10 +159,13 @@ describe('Postman import', () => {
       operationName: 'P',
       description: 'All products',
     });
-    expect(JSON.parse(products!.request!.variables)).toEqual({ id: '1' });
+    expect(JSON.parse((products!.request as GraphqlRequest).variables)).toEqual({ id: '1' });
     expect(JSON.parse(products!.request!.headers)).toEqual({ Authorization: 'Bearer {{token}}' }); // from the collection
     expect(products!.request!.captures).toBeUndefined();
-    expect(legacy!.request!.headers).toBe(''); // literal bearer token left out
+    // The literal bearer token becomes a placeholder.
+    expect(JSON.parse(legacy!.request!.headers)).toEqual({ Authorization: 'Bearer {{token}}' });
+    const basic = result.collections[0]!.children![4]!.request!;
+    expect(JSON.parse(basic.headers)).toEqual({ Authorization: 'Basic {{basicAuth}}' });
   });
 
   it('turns collection variables into an environment, credential-like names secret', () => {
@@ -166,6 +175,10 @@ describe('Postman import', () => {
         variables: [
           { key: 'shopId', value: '7', secret: false },
           { key: 'apiKey', value: 'k-123', secret: true },
+          // Placeholders made for literal credentials and Basic auth: empty secret variables.
+          { key: 'cookie', value: '', secret: true },
+          { key: 'token', value: '', secret: true },
+          { key: 'basicAuth', value: '', secret: true },
         ],
       },
     ]);
@@ -173,8 +186,8 @@ describe('Postman import', () => {
 
   it('says what it left out, without values', () => {
     const text = result.notes.join('\n');
-    expect(text).toContain('2 credential headers were left out');
-    expect(text).toContain('1 request uses an auth type other than Bearer or API key');
+    expect(text).toContain('2 credential values were replaced by placeholders ({{cookie}}, {{token}})');
+    expect(text).toContain('1 request uses Basic auth');
     expect(text).toContain('2 scripts were not imported');
     expect(text).toContain('bad name');
     expect(text).not.toMatch(/literal-secret|session=abc|k-123/);
@@ -206,7 +219,16 @@ describe('Postman import', () => {
 
   it('converts only scripts that just store response values', () => {
     expect(scriptToCaptures(["pm.environment.set('a', pm.response.json().data.a)"])).toEqual([
-      { variable: 'a', path: 'data.a', secret: true },
+      { variable: 'a', from: 'body', path: 'data.a', secret: true },
+    ]);
+    expect(
+      scriptToCaptures([
+        "pm.environment.set('rid', pm.response.headers.get('X-Request-Id'));",
+        "pm.environment.set('code', pm.response.code);",
+      ]),
+    ).toEqual([
+      { variable: 'rid', from: 'header', path: 'X-Request-Id', secret: true },
+      { variable: 'code', from: 'status', path: '', secret: true },
     ]);
     expect(scriptToCaptures(["pm.environment.set('a', other.data.a)"])).toBeNull();
     expect(scriptToCaptures(["if (x) pm.environment.set('a', pm.response.json().a)"])).toBeNull();
@@ -217,18 +239,19 @@ describe('Postman import', () => {
 describe('Insomnia import', () => {
   const result = parseImport(JSON.stringify(insomnia));
 
-  it('keeps workspaces, folders and GraphQL requests in Insomnia order', () => {
+  it('keeps workspaces, folders, GraphQL and REST requests in Insomnia order', () => {
     expect(result.format).toBe('insomnia');
     const [books] = result.collections;
     expect(books!.name).toBe('Books');
-    const folder = books!.children![0]!;
-    expect(folder.name).toBe('Queries');
+    expect(books!.children!.map(c => c.name)).toEqual(['REST', 'Queries']);
+    expect(books!.children![0]!.request).toMatchObject({ type: 'http', method: 'GET', bodyType: 'none' });
+    const folder = books!.children![1]!;
     expect(folder.children!.map(c => c.name)).toEqual(['Books', 'Book']);
-    expect(result.skipped).toEqual(['Books / REST']);
+    expect(result.skipped).toEqual([]);
   });
 
   it('converts placeholders and auth', () => {
-    const book = result.collections[0]!.children![0]!.children![1]!.request!;
+    const book = result.collections[0]!.children![1]!.children![1]!.request as GraphqlRequest;
     expect(book.query).toBe('{ book(id: "{{bookId}}") { title } }');
     expect(JSON.parse(book.variables)).toEqual({ a: 1 });
     expect(JSON.parse(book.headers)).toEqual({ Authorization: 'Bearer {{token}}', 'X-Trace': '{% uuid %}' });
@@ -345,9 +368,12 @@ describe('own format', () => {
       }),
     );
     expect(back.collections[0]!.kind).toBe('collection');
-    expect(back.collections[0]!.children![0]!.request!.headers).toBe('');
-    expect(back.notes.join()).toContain('1 credential header was left out');
-    expect(() => parseImport(JSON.stringify({ format: 'vue-graphql-explorer-collections', version: 2 }))).toThrow(
+    expect(JSON.parse(back.collections[0]!.children![0]!.request!.headers)).toEqual({ Cookie: '{{cookie}}' });
+    expect(back.notes.join()).toContain('1 credential value was replaced by placeholders ({{cookie}})');
+    expect(back.environments).toEqual([
+      { name: 'Imported variables', variables: [{ key: 'cookie', value: '', secret: true }] },
+    ]);
+    expect(() => parseImport(JSON.stringify({ format: 'vue-graphql-explorer-collections', version: 3 }))).toThrow(
       /newer version/,
     );
   });

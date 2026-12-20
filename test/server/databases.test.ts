@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { createStore } from '../../src/server/index';
 import { storeContract } from './store-contract';
+import type { GraphqlRequest } from '../../src/shared/types';
 
 const urls = {
   postgres: process.env.GX_TEST_POSTGRES_URL,
@@ -85,7 +86,7 @@ for (const [name, url] of Object.entries(urls) as [keyof typeof urls, string | u
           name: 'Big',
           request: { query, variables: '', headers: '', operationName: null, description: '' },
         });
-        expect((await store.getNode(r.id))!.request!.query.length).toBe(query.length);
+        expect(((await store.getNode(r.id))!.request as GraphqlRequest).query.length).toBe(query.length);
       } finally {
         await store.close();
       }

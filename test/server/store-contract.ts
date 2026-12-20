@@ -66,6 +66,46 @@ export function storeContract(name: string, open: () => Promise<CollectionStore>
       expect(gone.current).toBeNull();
     });
 
+    it('stores REST requests next to GraphQL requests (COL-12)', async () => {
+      const c = await store.createNode({ workspaceId: wid, parentId: null, kind: 'collection', name: 'C' });
+      const http = {
+        type: 'http' as const,
+        method: 'POST' as const,
+        url: '{{baseUrl}}/books?page=1',
+        headers: '{"Accept": "application/json"}',
+        bodyType: 'form-data' as const,
+        body: '',
+        formFields: [
+          { key: 'title', value: '{{title}}', type: 'text' as const, enabled: true },
+          { key: 'cover', value: 'cover.png', type: 'file' as const, enabled: false },
+        ],
+        fileName: '',
+        description: 'Upload',
+        captures: [{ variable: 'bookId', path: 'body.id', secret: false }],
+      };
+      const r = await store.createNode({
+        workspaceId: wid,
+        parentId: c.id,
+        kind: 'request',
+        name: 'Upload',
+        request: http,
+      });
+      expect(r.request).toEqual(http);
+      expect((await store.getNode(r.id))!.request).toEqual(http);
+      const g = await store.createNode({ workspaceId: wid, parentId: c.id, kind: 'request', name: 'G', request });
+      expect(g.request).toEqual(request);
+      const json = {
+        ...http,
+        method: 'PUT' as const,
+        bodyType: 'json' as const,
+        body: '{"id": {{id}}}',
+        formFields: [],
+      };
+      const u = await store.updateNode(r.id, 1, { request: json });
+      expect(u.request).toEqual(json);
+      expect((await store.listNodes(wid)).find(n => n.id === r.id)!.request).toEqual(json);
+    });
+
     it('removes a node with everything below it, with the current version only', async () => {
       const c = await store.createNode({ workspaceId: wid, parentId: null, kind: 'collection', name: 'C' });
       const f = await store.createNode({ workspaceId: wid, parentId: c.id, kind: 'folder', name: 'F' });

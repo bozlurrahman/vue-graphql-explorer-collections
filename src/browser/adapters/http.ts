@@ -49,7 +49,18 @@ export function createHttpAdapter(options: HttpAdapterOptions): CollectionsAdapt
   }
 
   const q = encodeURIComponent;
+  let features: Promise<string[]> | null = null;
   return {
+    // Read once. A server from before `GET /info` (0.1.x) answers 404: it stores GraphQL requests only.
+    features: () =>
+      (features ??= call<{ features?: unknown }>('GET', '/info').then(
+        info => (Array.isArray(info?.features) ? info.features.filter((f): f is string => typeof f === 'string') : []),
+        error => {
+          features = null;
+          if (error instanceof Error && /\b404\b|Not found/i.test(error.message)) return [];
+          throw error;
+        },
+      )),
     listWorkspaces: () => call<Workspace[]>('GET', '/workspaces'),
     listNodes: workspaceId => call<CollectionNode[]>('GET', `/nodes?workspaceId=${q(workspaceId)}`),
     createNode: input => call<CollectionNode>('POST', '/nodes', input),

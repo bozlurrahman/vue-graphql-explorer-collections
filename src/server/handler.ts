@@ -1,6 +1,8 @@
 // `createCollectionsHandler`: the JSON REST API the HTTP adapter talks to. A `(req, res, next)` function for
 // Express, Connect, Nest (`app.use`) or plain `node:http`. Never logs; never echoes values back.
 //
+//   GET    /info                               { features }: what this server stores ('http': REST requests). No
+//                                              data, so no `authorize` call; the HTTP adapter reads it once.
 //   GET    /workspaces                         list (only those `authorize(req, 'read', id)` allows)
 //   POST   /workspaces           { name }      create (`authorize(req, 'write', null)`)
 //   GET    /nodes?workspaceId=                 tree of one workspace
@@ -47,6 +49,9 @@ export interface CollectionsHandlerOptions {
 export type CollectionsHandler = (req: IncomingMessage, res: ServerResponse, next?: (err?: unknown) => void) => void;
 
 const PREFIX = '[vue-graphql-explorer-collections]';
+
+/** What this server stores, answered by `GET /info`. `http`: REST requests (COL-12). */
+export const SERVER_FEATURES: readonly string[] = ['http'];
 const MAX_DEPTH = 100;
 
 function send(res: ServerResponse, status: number, body: unknown) {
@@ -139,6 +144,10 @@ export function createCollectionsHandler(options: CollectionsHandlerOptions): Co
     // Writes must be JSON: a cross-site form cannot send that without a CORS preflight.
     if ((method === 'POST' || method === 'PATCH') && !/^application\/json\b/i.test(req.headers['content-type'] ?? '')) {
       throw new InputError('Send JSON (`content-type: application/json`).', 415);
+    }
+
+    if (resource === 'info' && itemId === undefined && method === 'GET') {
+      return (send(res, 200, { features: [...SERVER_FEATURES] }), true);
     }
 
     if (resource === 'workspaces' && itemId === undefined) {

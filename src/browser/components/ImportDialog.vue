@@ -1,9 +1,17 @@
-<!-- Import dialog (COL-07): pick or paste a Postman, Insomnia v4 or own export file, see what it holds and what is
-     left out, then add it. Nothing is saved before "Import". Values are never shown: only names and counts. -->
+<!-- Import dialog (COL-07, COL-16): pick or paste a Postman, Insomnia v4 or own export file, see what it holds
+     (GraphQL and REST requests) and what is left out, then add it. Nothing is saved before "Import". Values are
+     never shown: only names and counts. A server that stores GraphQL requests only gets "Import GraphQL requests
+     only", with the REST requests listed as left out. -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue-demi';
 import { ExplorerDialog, type ExplorerPluginApi } from 'vue-graphql-explorer/plugin';
-import { countRequests, parseImport, type ImportFormat, type ImportResult } from '../../shared/import';
+import {
+  countByKind,
+  parseImport,
+  withoutHttpRequests,
+  type ImportFormat,
+  type ImportResult,
+} from '../../shared/import';
 import { errorText, stateFor } from '../state';
 
 interface Props {
@@ -21,11 +29,17 @@ const importing = ref(false);
 /** The picked file could not be read (moved or deleted after picking, no permission). */
 const readError = ref('');
 const fileInput = ref<HTMLInputElement | null>(null);
+/** False when the storage holds GraphQL requests only (a server from before REST requests). */
+const httpSupported = ref(true);
 
 watch(
   () => props.open,
   open => {
     if (!open) return;
+    httpSupported.value = true;
+    void state.supportsHttp().then(ok => {
+      httpSupported.value = ok;
+    });
     text.value = '';
     fileName.value = '';
     readError.value = '';
@@ -51,15 +65,30 @@ const FORMATS: Record<ImportFormat, string> = {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+const counts = computed(() => countByKind(parsed.value.result?.collections ?? []));
+
 const summary = computed(() => {
   const r = parsed.value.result;
   if (!r) return '';
+  const { graphql, http } = counts.value;
+  const kinds = graphql && http ? ` (${graphql} GraphQL, ${http} REST)` : '';
   const parts = [
     r.collections.length ? plural(r.collections.length, 'collection', 'collections') : '',
-    r.collections.length ? plural(countRequests(r.collections), 'request', 'requests') : '',
+    r.collections.length ? plural(graphql + http, 'request', 'requests') + kinds : '',
     r.environments.length ? plural(r.environments.length, 'environment', 'environments') : '',
+    r.skipped.length ? `${r.skipped.length} left out` : '',
   ].filter(Boolean);
   return `${FORMATS[r.format]}: ${parts.join(', ') || 'nothing to import'}.`;
+});
+
+/** The storage cannot hold the file's REST requests: they are left out on import. */
+const graphqlOnly = computed(() => !httpSupported.value && counts.value.http > 0);
+
+/** Requests left out: the file's skipped ones, plus the REST requests when the storage cannot hold them. */
+const leftOut = computed(() => {
+  const r = parsed.value.result;
+  if (!r) return [];
+  return graphqlOnly.value ? [...r.skipped, ...withoutHttpRequests(r.collections).dropped] : r.skipped;
 });
 
 const canImport = computed(() => {
@@ -94,16 +123,14 @@ async function confirm() {
   if (!r || !canImport.value) return;
   importing.value = true;
   try {
-    const done = await state.applyImport(r);
+    const done = await state.applyImport(r, { graphqlOnly: graphqlOnly.value });
     if (!done) return;
     const parts = [
       done.collections ? plural(done.collections, 'collection', 'collections') : '',
       done.collections ? plural(done.requests, 'request', 'requests') : '',
       done.environments ? plural(done.environments, 'environment', 'environments') : '',
     ].filter(Boolean);
-    const skipped = r.skipped.length
-      ? ` Skipped ${plural(r.skipped.length, 'request', 'requests')} that are not GraphQL.`
-      : '';
+    const skipped = leftOut.value.length ? ` Left out ${plural(leftOut.value.length, 'request', 'requests')}.` : '';
     props.api.ui.notify(`Imported ${parts.join(', ')}.${skipped}`);
     emit('close');
   } finally {
@@ -137,18 +164,24 @@ async function confirm() {
     <p v-else-if="parsed.error" class="gx-import-error" role="alert">{{ parsed.error }}</p>
     <div v-else-if="parsed.result" class="gx-import-summary" aria-live="polite">
       <p class="gx-text">{{ summary }}</p>
-      <template v-if="parsed.result.skipped.length">
-        <p class="gx-note">Not GraphQL, left out ({{ parsed.result.skipped.length }}):</p>
+      <p v-if="graphqlOnly" class="gx-import-error" role="alert">
+        This collections server stores GraphQL requests only. Upgrade vue-graphql-explorer-collections on the server to
+        import REST requests; until then they are left out.
+      </p>
+      <template v-if="leftOut.length">
+        <p class="gx-note">Left out ({{ leftOut.length }}):</p>
         <ul class="gx-import-list">
-          <li v-for="(name, i) in parsed.result.skipped.slice(0, 20)" :key="i">{{ name }}</li>
-          <li v-if="parsed.result.skipped.length > 20">and {{ parsed.result.skipped.length - 20 }} more</li>
+          <li v-for="(name, i) in leftOut.slice(0, 20)" :key="i">{{ name }}</li>
+          <li v-if="leftOut.length > 20">and {{ leftOut.length - 20 }} more</li>
         </ul>
       </template>
       <p v-for="note in parsed.result.notes" :key="note" class="gx-note">{{ note }}</p>
     </div>
     <template #actions>
       <button type="button" @click="emit('close')">Cancel</button>
-      <button type="button" :disabled="!canImport" @click="confirm">Import</button>
+      <button type="button" :disabled="!canImport" @click="confirm">
+        {{ graphqlOnly ? 'Import GraphQL requests only' : 'Import' }}
+      </button>
     </template>
   </ExplorerDialog>
 </template>

@@ -1,0 +1,181 @@
+{
+  "info": {
+    "_postman_id": "0b7c6a32-6f1e-4f5a-9a37-2f8a3c1d9e10",
+    "name": "Books REST",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      { "key": "key", "value": "X-API-Key", "type": "string" },
+      { "key": "value", "value": "fake-key-123", "type": "string" },
+      { "key": "in", "value": "header", "type": "string" }
+    ]
+  },
+  "item": [
+    {
+      "name": "Books",
+      "item": [
+        {
+          "name": "List books",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/books?page=1&size=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["books"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "size", "value": "20" },
+                { "key": "debug", "value": "true", "disabled": true }
+              ]
+            },
+            "description": "All books, paged"
+          },
+          "response": [{ "name": "200 OK", "code": 200, "body": "[]" }]
+        },
+        {
+          "name": "Get book",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/books/:bookId/chapters/:chapter",
+              "host": ["{{baseUrl}}"],
+              "path": ["books", ":bookId", "chapters", ":chapter"],
+              "variable": [
+                { "key": "bookId", "value": "42" },
+                { "key": "chapter", "value": "" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create book",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.environment.set(\"bookId\", body.id);",
+                  "pm.environment.set(\"requestId\", pm.response.headers.get(\"X-Request-Id\"));",
+                  "pm.environment.set(\"lastStatus\", pm.response.code);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"{{title}}\",\n  \"year\": {{year}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/books"
+          }
+        },
+        {
+          "name": "Upload cover",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "title", "value": "Cover", "type": "text" },
+                { "key": "cover", "type": "file", "src": "/home/alice/Pictures/cover.png" },
+                { "key": "access_token", "value": "fake-form-token", "type": "text" },
+                { "key": "note", "value": "off", "type": "text", "disabled": true }
+              ]
+            },
+            "url": "{{baseUrl}}/books/42/cover"
+          }
+        },
+        {
+          "name": "Replace file",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "body": { "mode": "file", "file": { "src": "C:\\Users\\bob\\data\\book.pdf" } },
+            "url": "{{baseUrl}}/books/42/file"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Login (form)",
+      "request": {
+        "auth": {
+          "type": "basic",
+          "basic": [
+            { "key": "username", "value": "ann" },
+            { "key": "password", "value": "fake-pass" }
+          ]
+        },
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            { "key": "grant_type", "value": "client_credentials" },
+            { "key": "client_secret", "value": "{{clientSecret}}" }
+          ]
+        },
+        "url": "{{baseUrl}}/oauth/token"
+      }
+    },
+    {
+      "name": "Search (query key)",
+      "request": {
+        "auth": {
+          "type": "apikey",
+          "apikey": [
+            { "key": "key", "value": "api_key" },
+            { "key": "value", "value": "fake-query-key" },
+            { "key": "in", "value": "query" }
+          ]
+        },
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/search?q=dune&sig=fake-signature"
+      }
+    },
+    {
+      "name": "Profile (OAuth 2)",
+      "request": {
+        "auth": { "type": "oauth2", "oauth2": [{ "key": "accessToken", "value": "fake-oauth" }] },
+        "method": "GET",
+        "header": [{ "key": "X-Trace", "value": "{{$guid}}" }],
+        "url": "{{baseUrl}}/me"
+      }
+    },
+    {
+      "name": "GraphQL books",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": { "mode": "graphql", "graphql": { "query": "{ books { title } }", "variables": "" } },
+        "url": "{{baseUrl}}/graphql"
+      }
+    },
+    {
+      "name": "Legacy XML",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/soap+xml" }],
+        "body": { "mode": "raw", "raw": "<book id=\"1\"/>" },
+        "url": "{{baseUrl}}/soap"
+      }
+    },
+    {
+      "name": "Purge cache",
+      "request": { "method": "PURGE", "header": [], "url": "{{baseUrl}}/cache" }
+    }
+  ],
+  "variable": [{ "key": "baseUrl", "value": "https://books.example.test" }]
+}

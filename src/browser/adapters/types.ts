@@ -26,6 +26,11 @@ export interface CollectionsAdapter {
    * calls `createNode` for each item.
    */
   importNodes?(workspaceId: string, collections: PortableNode[]): Promise<CollectionNode[]>;
+  /**
+   * Optional: what this storage holds (`'http'`: REST requests, COL-12). Without it the plugin assumes every
+   * feature, as for the local adapter. The HTTP adapter asks the server (`GET /info`).
+   */
+  features?(): Promise<string[]>;
   listEnvironments(workspaceId: string): Promise<Environment[]>;
   createEnvironment(input: NewEnvironment): Promise<Environment>;
   /** Throws `ConflictError` when `version` is not the stored version. */

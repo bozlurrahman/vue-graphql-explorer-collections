@@ -22,8 +22,12 @@ export interface ResponseCapture {
   secret: boolean;
 }
 
-/** What a saved request holds. Credential headers are removed before every save. */
-export interface SavedRequest {
+/**
+ * A saved GraphQL request. Credential headers are removed before every save. The shape from `0.1.x`: rows saved
+ * then have no `type` and stay valid.
+ */
+export interface GraphqlRequest {
+  type?: 'graphql';
   query: string;
   variables: string;
   headers: string;
@@ -32,6 +36,48 @@ export interface SavedRequest {
   /** Post-response rules. Absent when there are none. */
   captures?: ResponseCapture[];
 }
+
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS';
+
+/** How the body of a REST request is sent. `none`: no body. */
+export type HttpBodyType = 'none' | 'json' | 'text' | 'xml' | 'form-data' | 'x-www-form-urlencoded' | 'binary';
+
+/**
+ * A row of a `form-data` or `x-www-form-urlencoded` body. A `file` row holds the file's name in `value`, never its
+ * content: the user picks the file again after opening the request.
+ */
+export interface FormField {
+  key: string;
+  value: string;
+  type: 'text' | 'file';
+  enabled: boolean;
+}
+
+/**
+ * A saved REST (plain HTTP) request (COL-12). Credential headers, and credential-like URL query parameters and
+ * text form fields with a literal value, are removed before every save.
+ */
+export interface HttpRequest {
+  type: 'http';
+  method: HttpMethod;
+  /** May hold `{{name}}` placeholders (`{{baseUrl}}/books?id={{id}}`). */
+  url: string;
+  /** Header editor text (a JSON object), as for GraphQL. */
+  headers: string;
+  bodyType: HttpBodyType;
+  /** Editor text for `json`, `text` and `xml`; empty for the other body types. */
+  body: string;
+  /** Rows for `form-data` and `x-www-form-urlencoded`; empty for the other body types. */
+  formFields: FormField[];
+  /** For `binary`: the file's name, without its content or path. Empty otherwise. */
+  fileName: string;
+  description: string;
+  /** Post-response rules; for REST they read `{ status, headers, body }`. Absent when there are none. */
+  captures?: ResponseCapture[];
+}
+
+/** What a saved request holds: a GraphQL request (no `type`, or `'graphql'`) or a REST request (`'http'`). */
+export type SavedRequest = GraphqlRequest | HttpRequest;
 
 /**
  * One entry of the tree. Collections sit at the top (`parentId: null`), folders and requests below.
@@ -119,10 +165,13 @@ export interface PortableEnvironment {
   variables: EnvironmentVariable[];
 }
 
-/** This package's own export file (`*.collections.json`). Versioned: `version` grows only on a breaking change. */
+/**
+ * This package's own export file (`*.collections.json`). Versioned: `version` grows only on a breaking change.
+ * Version 2 when the file holds a REST request, so an older plugin refuses it instead of losing requests.
+ */
 export interface CollectionsExport {
   format: 'vue-graphql-explorer-collections';
-  version: 1;
+  version: 1 | 2;
   /** ISO 8601. */
   exportedAt: string;
   collections: PortableNode[];

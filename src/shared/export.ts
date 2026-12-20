@@ -1,11 +1,13 @@
 // Export to this package's own format, and creating an imported tree through any `createNode` (adapter or store).
-// No DOM, no Vue. An export never holds a secret value or a credential header with a literal value.
-import { headersForStorage } from './credentials';
-import { EXPORT_FORMAT, EXPORT_VERSION } from './import/native';
+// No DOM, no Vue. An export never holds a secret value or a literal credential (header, URL query parameter, form
+// field). Version 2 only when the file holds a REST request, so older plugins still read GraphQL-only exports.
+import { EXPORT_FORMAT } from './import/native';
+import { isHttpRequest, requestForStorage } from './requests';
 import type {
   CollectionNode,
   CollectionsExport,
   Environment,
+  GraphqlRequest,
   NewNode,
   PortableEnvironment,
   PortableNode,
@@ -24,20 +26,29 @@ export function buildExport(
   for (const n of nodes) children.set(n.parentId, [...(children.get(n.parentId) ?? []), n]);
   for (const list of children.values()) list.sort(byPosition);
 
+  let hasHttp = false;
   const portable = (node: CollectionNode): PortableNode => {
     if (node.kind === 'request') {
       const r = node.request;
+      const captures = r?.captures?.length ? { captures: r.captures.map(c => ({ ...c })) } : {};
+      if (isHttpRequest(r)) {
+        hasHttp = true;
+        const request = requestForStorage({ ...r, formFields: r.formFields.map(f => ({ ...f })), ...captures });
+        if (!request.captures) delete request.captures;
+        return { kind: 'request', name: node.name, request };
+      }
+      const g = r as GraphqlRequest | undefined;
       return {
         kind: 'request',
         name: node.name,
-        request: {
-          query: r?.query ?? '',
-          variables: r?.variables ?? '',
-          headers: headersForStorage(r?.headers ?? ''),
-          operationName: r?.operationName ?? null,
-          description: r?.description ?? '',
-          ...(r?.captures?.length ? { captures: r.captures.map(c => ({ ...c })) } : {}),
-        },
+        request: requestForStorage({
+          query: g?.query ?? '',
+          variables: g?.variables ?? '',
+          headers: g?.headers ?? '',
+          operationName: g?.operationName ?? null,
+          description: g?.description ?? '',
+          ...captures,
+        }),
       };
     }
     return { kind: node.kind, name: node.name, children: (children.get(node.id) ?? []).map(portable) };
@@ -47,11 +58,12 @@ export function buildExport(
   const roots = rootIds
     ? rootIds.map(id => byId.get(id)).filter((n): n is CollectionNode => !!n)
     : (children.get(null) ?? []);
+  const collections = roots.map(n => ({ ...portable(n), kind: 'collection' as const }));
   return {
     format: EXPORT_FORMAT,
-    version: EXPORT_VERSION,
+    version: hasHttp ? 2 : 1,
     exportedAt: now.toISOString(),
-    collections: roots.map(n => ({ ...portable(n), kind: 'collection' as const })),
+    collections,
     environments: environments
       .slice()
       .sort((a, b) => a.name.localeCompare(b.name))

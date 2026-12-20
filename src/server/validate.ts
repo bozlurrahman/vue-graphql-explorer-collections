@@ -2,9 +2,14 @@
 // can trust shapes and sizes. Errors carry a message for the client; they never echo values back.
 import { headersForStorage } from '../shared/credentials';
 import { LIMITS, VARIABLE_NAME } from '../shared/limits';
+import { HTTP_BODY_TYPES, HTTP_METHODS, requestForStorage } from '../shared/requests';
 import type {
   EnvironmentChanges,
   EnvironmentVariable,
+  FormField,
+  HttpBodyType,
+  HttpMethod,
+  HttpRequest,
   NodeChanges,
   NodeKind,
   PortableNode,
@@ -88,12 +93,15 @@ function captures(value: unknown): ResponseCapture[] | undefined {
   });
 }
 
-/** A saved request, with credential headers removed (placeholder-only values stay). */
+/** A saved request of either kind, with literal credentials removed (placeholder-only values stay). */
 export function request(value: unknown): SavedRequest {
   const r = object(value, '`request`');
+  if (r.type === 'http') return httpRequest(r);
+  if (r.type !== undefined && r.type !== 'graphql') throw new InputError('`request.type` must be graphql or http.');
   const operationName = r.operationName === null || r.operationName === undefined ? null : r.operationName;
   const rules = captures(r.captures);
   return {
+    ...(r.type === 'graphql' ? { type: 'graphql' as const } : {}),
     query: text(r.query, 'request.query', LIMITS.query),
     variables: text(r.variables, 'request.variables', LIMITS.variables),
     headers: headersForStorage(text(r.headers, 'request.headers', LIMITS.headers)),
@@ -101,6 +109,51 @@ export function request(value: unknown): SavedRequest {
     description: text(r.description, 'request.description', LIMITS.description),
     ...(rules && rules.length ? { captures: rules } : {}),
   };
+}
+
+function formFields(value: unknown): FormField[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > LIMITS.formFields) {
+    throw new InputError(`\`request.formFields\` must be a list of at most ${LIMITS.formFields} rows.`);
+  }
+  return value.map((item, i) => {
+    const f = object(item, `\`request.formFields[${i}]\``);
+    const type = f.type === undefined ? 'text' : f.type;
+    if (type !== 'text' && type !== 'file') {
+      throw new InputError(`\`request.formFields[${i}].type\` must be text or file.`);
+    }
+    return {
+      key: text(f.key, `request.formFields[${i}].key`, LIMITS.formKey),
+      value: text(f.value, `request.formFields[${i}].value`, type === 'file' ? LIMITS.name : LIMITS.value),
+      type,
+      enabled: f.enabled !== false,
+    };
+  });
+}
+
+/** A REST request (COL-12). */
+function httpRequest(r: Json): HttpRequest {
+  const method = r.method === undefined ? 'GET' : r.method;
+  if (!HTTP_METHODS.includes(method as HttpMethod)) {
+    throw new InputError(`\`request.method\` must be one of ${HTTP_METHODS.join(', ')}.`);
+  }
+  const bodyType = r.bodyType === undefined ? 'none' : r.bodyType;
+  if (!HTTP_BODY_TYPES.includes(bodyType as HttpBodyType)) {
+    throw new InputError(`\`request.bodyType\` must be one of ${HTTP_BODY_TYPES.join(', ')}.`);
+  }
+  const rules = captures(r.captures);
+  return requestForStorage({
+    type: 'http',
+    method: method as HttpMethod,
+    url: text(r.url, 'request.url', LIMITS.url),
+    headers: text(r.headers, 'request.headers', LIMITS.headers),
+    bodyType: bodyType as HttpBodyType,
+    body: text(r.body, 'request.body', LIMITS.query),
+    formFields: formFields(r.formFields),
+    fileName: text(r.fileName, 'request.fileName', LIMITS.name),
+    description: text(r.description, 'request.description', LIMITS.description),
+    ...(rules && rules.length ? { captures: rules } : {}),
+  });
 }
 
 export interface NodeInput {

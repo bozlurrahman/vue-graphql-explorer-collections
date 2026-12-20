@@ -10,6 +10,12 @@ export const LIMITS = {
   path: 500,
   environmentVariables: 500,
   value: 64 * 1024,
+  /** REST request URL. */
+  url: 8 * 1024,
+  /** Rows of a `form-data` or `x-www-form-urlencoded` body. */
+  formFields: 100,
+  /** Key of a form row. */
+  formKey: 500,
   /** Items (collections, folders, requests) in one import. */
   importNodes: 5000,
   /** Folder levels below a collection in one import. */

@@ -287,8 +287,9 @@ written and tested once:
    the explorer's endpoint. Every other request becomes an `HttpRequest`.
 2. **Placeholders.** Vendor syntax becomes `{{name}}` (Insomnia `{{ _.x }}` as today) in the URL, headers, body and
    text form fields. Dynamic variables (Postman `{{$guid}}`, `{{$timestamp}}`, `{{$randomInt}}`, Insomnia template
-   tags) are not supported: they stay in the text and are counted in a note, so a send stops with the unknown-name
-   message instead of sending wrong data.
+   tags) are not supported: they stay in the text and are counted in a note that asks to replace them. Found in
+   COL-16: the placeholder parser does not read `$` names, so such a value is sent as written, not stopped. A stop
+   for `{{$...}}` belongs to COL-14 (placeholder fill for REST).
 3. **Auth to headers**, inherited auth included, as today for GraphQL:
    - Bearer: `Authorization: Bearer {{token}}`. A placeholder token keeps its own name; a literal token becomes
      `{{token}}` (rule 4).
@@ -335,8 +336,8 @@ written and tested once:
 | description              | `request.description` (string or `{ content }`)                          | `description`                                        |
 | skipped, counted         | unknown body modes; saved examples (`response[]`)                        | `grpc_request`, `websocket_request`, unknown `mimeType` |
 
-**Preview and summary.** The preview tree shows the method before each REST request, like the panel. The summary
-counts by kind: "Shop API: 34 requests (12 GraphQL, 22 REST), 2 skipped", then the notes (auth lost, dynamic
+**Preview and summary.** The import dialog has no tree preview (since COL-07), so the method shows only in the
+panel rows (COL-13). The summary counts by kind: "Shop API: 34 requests (12 GraphQL, 22 REST), 2 skipped", then the notes (auth lost, dynamic
 variables, files to choose again, scripts not imported). Names and counts only, never values, as today.
 
 **Where it is stored.** Same adapters, same `importNodes`, same one `POST /import` per collection. The server checks
@@ -568,10 +569,27 @@ parameters are edited in the URL).
   - Checked: lint, typecheck, 75 tests on Vue 3, 17 on Vue 2.7, 19 server tests; build; pack check; both
     playgrounds build against core beta.2.
 
-- [ ] **COL-12 Data model and server for REST requests.** Planned 2026-12-17. `HttpRequest` in
-  `src/shared/types.ts` (file rows keep key and file name only), validation of the union, credential rule for URL
-  query parameters and form fields, `GET /info`, the adapter check before a REST save, export `version: 2`. Contract
-  suite gets REST requests on every store.
+- [x] **COL-12 Data model and server for REST requests.** Planned 2026-12-17. Done 2026-12-20.
+  `HttpRequest` in `src/shared/types.ts` (file rows keep key and file name only), validation of the union, credential
+  rule for URL query parameters and form fields, `GET /info`, the adapter check before a REST save, export
+  `version: 2`. Contract suite gets REST requests on every store.
+  - Done: `SavedRequest = GraphqlRequest | HttpRequest`; the GraphQL shape is unchanged (no `type`, or
+    `'graphql'`), so 0.1.x rows stay valid. `HttpRequest` has `method`, `url`, `headers`, `bodyType`, `body`,
+    `formFields`, and `fileName` for binary bodies (the name only). `src/shared/requests.ts`: `isHttpRequest`,
+    `isCredentialParam` (whole words of the name: `api_key`, `apiKey`, `access_token`, `key`, `sig`; not `author`
+    or `keyword`), `queryParams` and `rewriteQuery` (work on URLs with placeholders), `urlForStorage`,
+    `formFieldsForStorage`, `requestForStorage`. `LIMITS.url` 8 KiB, `formFields` 100, `formKey` 500.
+    `validate.request` checks both kinds and strips literal credentials. `GET /info` answers
+    `{ features: ['http'] }` without `authorize` (no data). Adapter method `features()` (optional; the HTTP adapter
+    reads `/info` once, a 404 means a 0.1.x server); `state.supportsHttp()`. Export writes version 2 only with a
+    REST request; the reader takes 1 and 2. In the browser, opening a REST request shows "REST requests open with
+    vue-graphql-explorer 0.4.0" until COL-13; the unsaved dot and the conflict dialog skip REST requests.
+  - The save check itself (refuse a REST save to a server without `http`) comes with COL-13, where REST tabs are
+    saved; `supportsHttp()` is ready for it.
+  - Checked: lint, typecheck, 96 tests on Vue 3, 19 on Vue 2.7, 25 server tests (contract suite with a REST
+    request on SQLite; handler: `/info`, validation, credential removal, `/import` with REST); build; pack check.
+    Not run: the contract suite on PostgreSQL, MariaDB and MongoDB (needs the Docker services; CI job
+    `databases`).
 - [ ] **COL-13 Save and open REST tabs.** Planned 2026-12-17. Needs core EXP-18 (`0.4.0`). Save dialog, `Ctrl+S`,
   unsaved dot and conflicts for REST tabs; opening a saved REST request; method on tree rows; "New request" asks
   the kind; "choose the file again" note after opening a request with file rows.
@@ -590,6 +608,28 @@ parameters are edited in the URL).
   expect a left-out header change), the REST mapping (method, URL with path and query, all body types, file rows by
   base name, Basic and API-key-in-query auth, header and status rules from scripts), preview counts by kind, the "GraphQL only" path for a server without
   `http`, own format version 2 and the round trip. Vendor fixtures in `test/fixtures/import/`.
+  - Built 2026-12-20, except the last component test (below). The refactor and the new rules
+    came in one change, not two: the old tests were updated for the decided rule changes in the same change.
+    `src/shared/import/common.ts`: `VendorRequest`, `VendorAuth`, `VendorBody`, `VendorCapture`,
+    `toSavedRequest` (kind, auth, credentials, disabled entries, files, limits, rules by kind),
+    `placeholderNameFor`, `fileBaseName`, `addSecretVariables`, `countByKind`, `withoutHttpRequests`.
+    `postman.ts` (`postmanUrl` with path variables and enabled query; raw languages; urlencoded, form-data, file;
+    auth types named in notes; `scriptToCaptures` also reads `pm.response.headers.get(...)` and
+    `pm.response.code`) and `insomnia.ts` (URL plus `parameters`; mime types; `addTo: 'queryParams'`) only read
+    their own shapes. `native.ts` reads REST requests and versions 1 and 2 through the same credential rule.
+    Import dialog: counts by kind, "Left out" list, and for a server without `http` a warning plus the button
+    "Import GraphQL requests only".
+  - Fixtures `postman-rest.v21.json` and `insomnia-rest.v4.json` are written by hand in each vendor's export
+    format with fake values, not exported from the vendors' apps. Replacing them with real app exports is still
+    open.
+  - Checked: lint, typecheck, 13 new REST import tests (mapping per vendor, shared rules, notes without values,
+    round trip, GraphQL-only filter, credential names) and the updated import and component tests (Postman import
+    with a REST request, export version 2, import into a server without `/info`); both playgrounds in headless
+    Chrome against the demo server (`/info`, import of the Postman fixture: 10 requests, 1 left out, notes; server
+    data without any fake secret; environments with the empty secret variables; a REST row shows the 0.4.0
+    message and opens no tab): no console warnings.
+  - Left for COL-13 / COL-14: the component test that opens an imported REST request and sends it to the demo REST
+    API (needs core EXP-18 REST tabs and the demo REST API).
 - [ ] **COL-18 More import sources.** Proposed 2026-12-20; after `0.2.0`, not in it (owner, 2026-12-20). Each is one
   vendor module on the COL-16 pipeline, so it gets every shared rule. First: HAR 1.2 (browser DevTools "Save all as
   HAR"; cookies and `Set-Cookie` always dropped, since a HAR holds live sessions) and Insomnia v5 YAML (today only a
@@ -631,10 +671,10 @@ Then update the status table below.
 | COL-08 | Drag and drop                                     | done 2026-12-08 (`ac4c53a`)                                |
 | COL-09 | First host integration (NestJS + Nuxt, MariaDB)   | done 2026-12-13 (with 0.1.0 from npm)                      |
 | COL-10 | Docs                                              | done 2026-12-13                                            |
-| COL-12 | REST: data model, server, `GET /info`             | planned 2026-12-17                                         |
+| COL-12 | REST: data model, server, `GET /info`             | done 2026-12-20; REST save check with COL-13 |
 | COL-13 | REST: save and open (needs core EXP-18)           | planned 2026-12-17                                         |
 | COL-14 | REST: environments, post-response rules           | planned 2026-12-17                                         |
 | COL-15 | REST: relay (optional)                            | later, not in 0.2.0 (owner, 2026-12-17)                    |
-| COL-16 | REST: Postman and Insomnia import, format v2      | planned 2026-12-17; import pipeline detailed 2026-12-20    |
+| COL-16 | REST: Postman and Insomnia import, format v2      | built 2026-12-20; send test with COL-13/14 |
 | COL-17 | REST: docs, release 0.2.0                         | planned 2026-12-17                                         |
 | COL-18 | More import sources (HAR, Insomnia v5 first)      | after 0.2.0 (owner, 2026-12-20)                            |

@@ -1,5 +1,7 @@
 // `parseImport(text)`: reads a Postman collection or environment, an Insomnia v4 export or this package's own
 // export, and returns one shape (`ImportResult`) for the panel to show and apply. No DOM, no Vue: tested in Node.
+// Every vendor goes through the same pipeline (`toSavedRequest` in common.ts, COL-16): a new vendor is one module
+// with a `detect` check and a reader that returns `VendorRequest` objects, added to the list below.
 import { ImportError, type ImportResult } from './common';
 import { importInsomnia, isInsomniaExport } from './insomnia';
 import { importNative, isNativeExport } from './native';
@@ -10,7 +12,14 @@ import {
   isPostmanEnvironment,
 } from './postman';
 
-export { countRequests, ImportError, type ImportFormat, type ImportResult } from './common';
+export {
+  countByKind,
+  countRequests,
+  ImportError,
+  withoutHttpRequests,
+  type ImportFormat,
+  type ImportResult,
+} from './common';
 export { EXPORT_FORMAT, EXPORT_VERSION } from './native';
 export { scriptToCaptures } from './postman';
 export { insomniaPlaceholders } from './insomnia';

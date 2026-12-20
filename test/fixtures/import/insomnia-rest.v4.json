@@ -1,0 +1,165 @@
+{
+  "_type": "export",
+  "__export_format": 4,
+  "__export_date": "2026-12-20T09:00:00.000Z",
+  "__export_source": "insomnia.desktop.app:v2023.5.8",
+  "resources": [
+    {
+      "_id": "wrk_books",
+      "_type": "workspace",
+      "parentId": null,
+      "name": "Books REST",
+      "description": "",
+      "scope": "collection"
+    },
+    {
+      "_id": "fld_books",
+      "_type": "request_group",
+      "parentId": "wrk_books",
+      "name": "Books",
+      "metaSortKey": -100,
+      "environment": {}
+    },
+    {
+      "_id": "req_list",
+      "_type": "request",
+      "parentId": "fld_books",
+      "name": "List books",
+      "metaSortKey": -10,
+      "method": "GET",
+      "url": "{{ _.baseUrl }}/books",
+      "parameters": [
+        { "name": "page", "value": "1" },
+        { "name": "debug", "value": "true", "disabled": true }
+      ],
+      "headers": [{ "name": "Accept", "value": "application/json" }],
+      "authentication": { "type": "bearer", "token": "{{ _.token }}", "prefix": "" },
+      "body": {},
+      "description": "All books"
+    },
+    {
+      "_id": "req_create",
+      "_type": "request",
+      "parentId": "fld_books",
+      "name": "Create book",
+      "metaSortKey": -9,
+      "method": "POST",
+      "url": "{{ _.baseUrl }}/books",
+      "parameters": [],
+      "headers": [{ "name": "Content-Type", "value": "application/json" }],
+      "authentication": { "type": "bearer", "token": "fake-literal-token" },
+      "body": { "mimeType": "application/json", "text": "{\"title\": \"{{ _.title }}\"}" }
+    },
+    {
+      "_id": "req_upload",
+      "_type": "request",
+      "parentId": "fld_books",
+      "name": "Upload cover",
+      "metaSortKey": -8,
+      "method": "POST",
+      "url": "{{ _.baseUrl }}/books/1/cover",
+      "parameters": [],
+      "headers": [],
+      "authentication": {},
+      "body": {
+        "mimeType": "multipart/form-data",
+        "params": [
+          { "name": "title", "value": "Cover" },
+          { "name": "cover", "type": "file", "fileName": "/Users/carol/Desktop/cover.jpg" }
+        ]
+      }
+    },
+    {
+      "_id": "req_binary",
+      "_type": "request",
+      "parentId": "fld_books",
+      "name": "Replace file",
+      "metaSortKey": -7,
+      "method": "PUT",
+      "url": "{{ _.baseUrl }}/books/1/file",
+      "parameters": [],
+      "headers": [],
+      "authentication": {},
+      "body": { "mimeType": "application/octet-stream", "fileName": "/tmp/book.pdf" }
+    },
+    {
+      "_id": "req_form",
+      "_type": "request",
+      "parentId": "wrk_books",
+      "name": "Login",
+      "metaSortKey": -5,
+      "method": "POST",
+      "url": "{{ _.baseUrl }}/login",
+      "parameters": [],
+      "headers": [],
+      "authentication": { "type": "basic", "username": "ann", "password": "fake-pass" },
+      "body": {
+        "mimeType": "application/x-www-form-urlencoded",
+        "params": [
+          { "name": "remember", "value": "1" },
+          { "name": "password", "value": "fake-form-pass" }
+        ]
+      }
+    },
+    {
+      "_id": "req_query_key",
+      "_type": "request",
+      "parentId": "wrk_books",
+      "name": "Search",
+      "metaSortKey": -4,
+      "method": "GET",
+      "url": "{{ _.baseUrl }}/search?q=dune",
+      "parameters": [],
+      "headers": [],
+      "authentication": { "type": "apikey", "key": "api_key", "value": "{{ _.apiKey }}", "addTo": "queryParams" },
+      "body": {}
+    },
+    {
+      "_id": "req_xml",
+      "_type": "request",
+      "parentId": "wrk_books",
+      "name": "XML",
+      "metaSortKey": -3,
+      "method": "POST",
+      "url": "{{ _.baseUrl }}/xml",
+      "parameters": [],
+      "headers": [],
+      "authentication": { "type": "digest", "username": "a", "password": "fake" },
+      "body": { "mimeType": "application/xml", "text": "<a/>" }
+    },
+    {
+      "_id": "req_edn",
+      "_type": "request",
+      "parentId": "wrk_books",
+      "name": "EDN",
+      "metaSortKey": -2,
+      "method": "POST",
+      "url": "{{ _.baseUrl }}/edn",
+      "parameters": [],
+      "headers": [],
+      "authentication": {},
+      "body": { "mimeType": "application/edn", "text": "{:a 1}" }
+    },
+    {
+      "_id": "req_gql",
+      "_type": "request",
+      "parentId": "wrk_books",
+      "name": "GraphQL",
+      "metaSortKey": -1,
+      "method": "POST",
+      "url": "{{ _.baseUrl }}/graphql",
+      "parameters": [],
+      "headers": [],
+      "authentication": {},
+      "body": { "mimeType": "application/graphql", "text": "{\"query\":\"{ books { title } }\"}" }
+    },
+    { "_id": "grpc_1", "_type": "grpc_request", "parentId": "wrk_books", "name": "Stream", "metaSortKey": 0 },
+    {
+      "_id": "env_base",
+      "_type": "environment",
+      "parentId": "wrk_books",
+      "name": "Base Environment",
+      "data": { "baseUrl": "https://books.example.test" }
+    }
+  ]
+}

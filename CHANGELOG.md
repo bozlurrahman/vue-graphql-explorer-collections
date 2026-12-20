@@ -6,6 +6,30 @@ contain breaking changes; they are listed under **Breaking**.
 
 ## [Unreleased]
 
+### Added
+
+- REST requests in the data model (COL-12): a saved request is a GraphQL request (the shape from 0.1.x, unchanged)
+  or a REST request (`type: 'http'`: method, URL, headers, body type, body, form rows, binary file name). File rows
+  and binary bodies keep only the file name, never the content. All stores keep both kinds; no database migration.
+- Server: `GET /info` answers `{ features: ['http'] }`. The handler validates REST requests (methods, body types,
+  URL up to 8 KiB, at most 100 form rows) and removes literal credentials from the URL query, the headers and text
+  form rows (placeholders stay).
+- Import of REST requests from Postman (v2.0, v2.1) and Insomnia v4 (COL-16), through one pipeline for every vendor:
+  method, URL (path variables, enabled query parameters), all body types, form rows, files by base name only,
+  Bearer / API key (header or query) / Basic auth, and post-response scripts that read the body, a header or the
+  status. The import dialog counts GraphQL and REST requests. A server without `http` gets "Import GraphQL requests
+  only", with the REST requests listed as left out.
+- Export format version 2 when a file holds a REST request; GraphQL-only exports stay version 1.
+
+### Changed
+
+- Import: a literal credential (header, URL query parameter, text form field) is now replaced by a placeholder
+  (`Bearer {{token}}`, `{{x_api_key}}`) with an empty secret variable in the imported environment, instead of being
+  left out. Basic auth becomes `Basic {{basicAuth}}`.
+- Import: requests that are not GraphQL are imported as REST requests instead of being skipped. Only unknown body
+  types and methods, gRPC and WebSocket requests are skipped.
+- Opening a saved REST request shows a message until `vue-graphql-explorer` 0.4.0 (REST tabs, COL-13).
+
 ## [0.1.0] - 2026-12-13
 
 First release. Needs `vue-graphql-explorer` 0.3 (plugin API version 1).
