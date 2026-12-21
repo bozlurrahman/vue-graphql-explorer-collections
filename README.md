@@ -336,7 +336,7 @@ npm run playground        # Vue 3 playground (opens on Vite's port); npm run pla
 The playgrounds save to the demo server (`/collections`, SQLite in memory; `GX_DATABASE_URL=sqlite:./x.db` keeps
 the data in a file). The demo GraphQL API has `login(name, password: "demo")`; send its token as
 `Authorization: Bearer <token>` to try the host's auth. For REST requests the demo server has a small API at `/api`
-(CORS open, so `http://localhost:4100/api` also works cross-origin): `GET /api/books`, `GET /api/books/:id`,
+(CORS open, so it also works cross-origin, on the demo server's own port): `GET /api/books`, `GET /api/books/:id`,
 `POST /api/login` (`{ "name": "...", "password": "demo" }`, returns `{ token }`), `GET /api/me` and `POST /api/books`
 (both with `Authorization: Bearer <token>`), and `POST /api/upload` (form-data, URL-encoded or binary; answers with
 names and sizes only). Every answer carries an `x-request-id` header. `npm run media` records the README pictures from the Vue 3

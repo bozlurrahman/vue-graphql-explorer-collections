@@ -1,13 +1,16 @@
 // @vitest-environment happy-dom
-// The collections plugin inside a real <GraphqlExplorer> (the published 0.3 beta). Runs on Vue 3 (`npm test`) and
+// The collections plugin inside a real <GraphqlExplorer> (the published 0.4 release). Runs on Vue 3 (`npm test`) and
 // on Vue 2.7 (`npm run test:vue2`, which uses the explorer's Vue 2.7 build).
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GraphqlExplorer } from 'vue-graphql-explorer';
 import { flushPromises, mountComponent, vueMajor } from '#mount';
 import { createCollectionsPlugin } from '../../src/index';
 import { createCollectionsHandler, createStore, type CollectionStore } from '../../src/server/index';
 import type { GraphqlRequest } from '../../src/shared/types';
 import { handlerFetch } from '../server/handler-fetch';
+import { createRestApi, type DemoBook } from '../../playground/server/rest-api.mjs';
 
 const introspection = {
   data: {
@@ -1232,6 +1235,163 @@ describe(`collections plugin on Vue ${vueMajor}`, () => {
         await w.find('.execute-btn').trigger('click');
         await settle();
         expect(fetchMock.mock.calls[1]![1]?.headers).toMatchObject({ Authorization: 'Bearer tok-9' });
+      });
+    });
+
+    describe('imported REST requests against the demo REST API (COL-16)', () => {
+      let server: Server;
+      let base = '';
+      const books: DemoBook[] = [{ id: '1', title: 'Refactoring', author: 'Martin Fowler', year: 1999 }];
+      beforeAll(async () => {
+        server = createServer(createRestApi({ books, tokens: new Map() }));
+        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+        base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
+      });
+      afterAll(() => new Promise<void>(resolve => server.close(() => resolve())));
+
+      /** Waits for real network I/O (the demo server), not only for promises. */
+      async function until(check: () => boolean, what: string) {
+        for (let i = 0; i < 100; i++) {
+          await settle();
+          if (check()) return;
+          await new Promise(resolve => setTimeout(resolve, 20));
+        }
+        throw new Error(`Timed out waiting for ${what}`);
+      }
+      const notices = (w: Wrapper) =>
+        Array.from(w.element.querySelectorAll('.graphiql-notice'))
+          .map(n => n.textContent)
+          .join(' ');
+      async function openRow(w: Wrapper, label: string) {
+        await openPanel(w);
+        const row = Array.from(w.element.querySelectorAll('.graphiql-tree-row')).find(
+          r => r.querySelector('.graphiql-tree-label')?.textContent?.trim() === label,
+        ) as HTMLElement | undefined;
+        expect(row, label).toBeTruthy();
+        row!.click();
+        await settle();
+      }
+      async function send(w: Wrapper) {
+        const before = responseText(w);
+        await w.find('.execute-btn').trigger('click');
+        await until(() => !w.find('.graphiql-spinner').exists() && responseText(w) !== before, 'the response');
+        return responseText(w);
+      }
+
+      const postman = () =>
+        JSON.stringify({
+          info: { name: 'Demo REST', schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json' },
+          item: [
+            {
+              name: 'Login',
+              request: {
+                method: 'POST',
+                url: '{{baseUrl}}/login',
+                body: {
+                  mode: 'raw',
+                  raw: '{"name": "{{user}}", "password": "demo"}',
+                  options: { raw: { language: 'json' } },
+                },
+              },
+              event: [
+                {
+                  listen: 'test',
+                  script: {
+                    exec: [
+                      'const body = pm.response.json();',
+                      'pm.environment.set("token", body.token);',
+                      "pm.environment.set('requestId', pm.response.headers.get('X-Request-Id'));",
+                      'pm.environment.set("loginStatus", pm.response.code);',
+                    ],
+                  },
+                },
+              ],
+            },
+            {
+              name: 'Add book',
+              request: {
+                method: 'POST',
+                url: '{{baseUrl}}/books',
+                auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{token}}', type: 'string' }] },
+                body: {
+                  mode: 'raw',
+                  raw: '{"title": "Imported", "author": "{{user}}", "year": 2026}',
+                  options: { raw: { language: 'json' } },
+                },
+              },
+            },
+            {
+              name: 'Get book',
+              request: {
+                method: 'GET',
+                url: {
+                  raw: '{{baseUrl}}/books/:bookId',
+                  host: ['{{baseUrl}}'],
+                  path: ['books', ':bookId'],
+                  variable: [{ key: 'bookId', value: '1' }],
+                },
+              },
+            },
+            {
+              name: 'Upload note',
+              request: {
+                method: 'POST',
+                url: '{{baseUrl}}/upload',
+                body: {
+                  mode: 'urlencoded',
+                  urlencoded: [
+                    { key: 'note', value: 'by {{user}}' },
+                    { key: 'off', value: 'x', disabled: true },
+                  ],
+                },
+              },
+            },
+          ],
+          variable: [
+            { key: 'baseUrl', value: base },
+            { key: 'user', value: 'ann' },
+          ],
+        });
+
+      it('imports a Postman collection, opens its REST requests and sends them', async () => {
+        const w = await mountExplorer();
+        const preview = await importText(w, postman());
+        expect(preview).toContain('Postman collection: 1 collection, 4 requests, 1 environment.');
+        expect(treeLabels(w)).toEqual(['Demo REST', 'Login', 'Add book', 'Get book', 'Upload note']);
+        if ((await activeEnv(w)) !== 'Demo REST variables') await chooseEnv(w, 'Demo REST variables');
+
+        // Login: the script became rules on the body, a header and the status.
+        await openRow(w, 'Login');
+        expect(w.find('.graphiql-tab-active').text()).toContain('POST {{baseUrl}}/login');
+        const login = JSON.parse(await send(w));
+        expect(login.user).toEqual({ name: 'ann' });
+        await until(() => notices(w).includes('Stored'), 'the post-response notice');
+        expect(notices(w)).toContain('Stored {{token}}, {{requestId}}, {{loginStatus}} in "Demo REST variables".');
+        expect(notices(w)).not.toContain(login.token);
+        // The import marks captured variables secret: all three values stay in this browser.
+        const secrets = JSON.parse(localStorage.getItem('graphiql:plugin:collections:secret-values')!);
+        expect(Object.values(secrets)[0]).toEqual({
+          token: login.token,
+          requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+          loginStatus: '200',
+        });
+        expect(localStorage.getItem('graphiql:plugin:collections:local-data')).not.toContain(login.token);
+
+        // Bearer auth from the import, with the stored token.
+        await openRow(w, 'Add book');
+        expect(JSON.parse(await send(w))).toEqual({ id: '2', title: 'Imported', author: 'ann', year: 2026 });
+        expect(books).toHaveLength(2);
+
+        // Path variable filled at import.
+        await openRow(w, 'Get book');
+        expect(JSON.parse(await send(w))).toMatchObject({ id: '1', title: 'Refactoring' });
+
+        // URL-encoded rows: placeholders filled, the disabled row not sent.
+        await openRow(w, 'Upload note');
+        expect(JSON.parse(await send(w))).toEqual({
+          kind: 'x-www-form-urlencoded',
+          fields: [{ key: 'note', type: 'text', length: 'by ann'.length }],
+        });
       });
     });
 

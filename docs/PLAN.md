@@ -631,7 +631,7 @@ parameters are edited in the URL).
   needs it. `relay.allow`, `POST /relay`, address and redirect checks,
   limits, `authorize(..., 'relay', ...)`, sender through `requests.setHttpSender` (new core hook). Handler tests over real
   `node:http` for each refusal. Demo server: a second REST API without CORS, reached only through the relay.
-- [ ] **COL-16 Import and export of REST requests.** Planned 2026-12-17, detailed 2026-12-20. Postman and Insomnia
+- [x] **COL-16 Import and export of REST requests.** Planned 2026-12-17, detailed 2026-12-20. Postman and Insomnia
   requests that are not GraphQL become `HttpRequest` through the same import as GraphQL ("REST requests / Import
   and export" above). First refactor: `postman.ts` and `insomnia.ts` return `VendorRequest`, and the shared
   `toSavedRequest` holds today's GraphQL rules (no behaviour change; today's 15 import tests stay green). Then the
@@ -659,8 +659,15 @@ parameters are edited in the URL).
     Chrome against the demo server (`/info`, import of the Postman fixture: 10 requests, 1 left out, notes; server
     data without any fake secret; environments with the empty secret variables; a REST row shows the 0.4.0
     message and opens no tab): no console warnings.
-  - Left for COL-13 / COL-14: the component test that opens an imported REST request and sends it to the demo REST
-    API (needs core EXP-18 REST tabs and the demo REST API).
+  - Done 2026-12-21: the component test "imports a Postman collection, opens its REST requests and sends them"
+    (Vue 3 and Vue 2.7). The demo REST API moved to `playground/server/rest-api.mjs` (with `rest-api.d.mts`, and its
+    own CORS headers), so the test runs it on a real `node:http` server; happy-dom checks CORS like a browser. A
+    pasted Postman collection: login with a raw JSON body and a script that sets `token` (body), `requestId`
+    (`X-Request-Id` header) and `loginStatus` (status); "Add book" with Bearer auth `{{token}}` gets 201; a path
+    variable (`:bookId`) filled at import; URL-encoded rows with a placeholder and a disabled row. Found: the import
+    marks every captured variable secret, also a status or a request id (values stay in this browser); kept, as the
+    safe default. File rows are not sent in this test (happy-dom's `FormData` and `File`); the core EXP-18 browser
+    check covers file uploads.
 - [ ] **COL-18 More import sources.** Proposed 2026-12-20; after `0.2.0`, not in it (owner, 2026-12-20). Each is one
   vendor module on the COL-16 pipeline, so it gets every shared rule. First: HAR 1.2 (browser DevTools "Save all as
   HAR"; cookies and `Set-Cookie` always dropped, since a HAR holds live sessions) and Insomnia v5 YAML (today only a
@@ -706,6 +713,6 @@ Then update the status table below.
 | COL-13 | REST: save and open (needs core EXP-18) | done 2026-12-21 (core `^0.4.0` from npm) |
 | COL-14 | REST: environments, post-response rules           | done 2026-12-21                                            |
 | COL-15 | REST: relay (optional)                            | later, not in 0.2.0 (owner, 2026-12-17)                    |
-| COL-16 | REST: Postman and Insomnia import, format v2      | built 2026-12-20; send test with COL-13/14 |
+| COL-16 | REST: Postman and Insomnia import, format v2      | done 2026-12-21 (send test against the demo REST API) |
 | COL-17 | REST: docs, release 0.2.0                         | planned 2026-12-17                                         |
 | COL-18 | More import sources (HAR, Insomnia v5 first)      | after 0.2.0 (owner, 2026-12-20)                            |
