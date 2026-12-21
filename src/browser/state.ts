@@ -5,12 +5,13 @@ import {
   isCredentialHeader,
   stripCredentialHeaders,
   type ExplorerPluginApi,
+  type ExplorerResponse,
   type PluginTab,
 } from 'vue-graphql-explorer/plugin';
 import { buildExport, createTrees, exportFileName } from '../shared/export';
 import { withoutHttpRequests, type ImportResult } from '../shared/import';
 import { isPlaceholderOnly } from '../shared/placeholders';
-import { readPath, valueText } from '../shared/response-path';
+import { readPath, restPath, restResponseRoot, valueText } from '../shared/response-path';
 import { HTTP_BODY_TYPES, HTTP_METHODS, isHttpRequest, requestForStorage } from '../shared/requests';
 import type {
   CollectionNode,
@@ -602,7 +603,7 @@ export function createCollectionsState(api: ExplorerPluginApi, adapter: Collecti
   }
 
   /** `requests.onAfterResponse`: stores the values the tab's rules point at in the active environment. */
-  async function applyCaptures(response: { result?: unknown; error?: string }) {
+  async function applyCaptures(response: ExplorerResponse) {
     const tab = api.tabs.list.find(t => t.id === runningTabId);
     const captures = tabCaptures(tab);
     if (!tab || !captures.length || response.error || response.result === undefined) return;
@@ -615,10 +616,13 @@ export function createCollectionsState(api: ExplorerPluginApi, adapter: Collecti
       );
       return;
     }
+    // REST rules read `{ status, headers, body }`; GraphQL rules read the result.
+    const rest = response.kind === 'http';
+    const root = rest ? restResponseRoot(response) : undefined;
     const entries: { key: string; value: string; secret: boolean }[] = [];
     const missing: string[] = [];
     for (const c of captures) {
-      const found = readPath(response.result, c.path);
+      const found = rest ? readPath(root, restPath(c.path)) : readPath(response.result, c.path);
       if (found.found) entries.push({ key: c.variable, value: valueText(found.value), secret: c.secret });
       else missing.push(c.path);
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parsePath, readPath, valueText } from '../src/shared/response-path';
+import { parsePath, readPath, restPath, restResponseRoot, valueText } from '../src/shared/response-path';
 
 const result = { data: { login: { token: 'abc', user: { id: 7 } }, items: [{ id: 'x' }, { id: 'y' }], empty: null } };
 
@@ -29,5 +29,34 @@ describe('response paths', () => {
     expect(valueText(7)).toBe('7');
     expect(valueText({ id: 7 })).toBe('{"id":7}');
     expect(valueText(null)).toBe('null');
+  });
+});
+
+describe('REST response paths', () => {
+  const root = restResponseRoot({
+    status: 201,
+    responseHeaders: { 'x-request-id': 'r-1', 'content-type': 'application/json' },
+    result: { token: 't-1', items: [{ id: 3 }] },
+  });
+
+  it('reads status, headers and body', () => {
+    expect(readPath(root, 'status')).toEqual({ found: true, value: 201 });
+    expect(readPath(root, restPath('headers.x-request-id'))).toEqual({ found: true, value: 'r-1' });
+    expect(readPath(root, 'body.token')).toEqual({ found: true, value: 't-1' });
+    expect(readPath(root, 'body.items[0].id')).toEqual({ found: true, value: 3 });
+    expect(readPath(root, 'data.token')).toEqual({ found: false });
+  });
+
+  it('reads header names in any case', () => {
+    expect(restPath('headers.X-Request-Id')).toBe('headers.x-request-id');
+    expect(readPath(root, restPath('headers.X-Request-Id'))).toEqual({ found: true, value: 'r-1' });
+    expect(restPath('body.Token')).toBe('body.Token');
+    expect(restPath('not..valid')).toBe('not..valid');
+  });
+
+  it('reads a text body as a whole', () => {
+    const text = restResponseRoot({ status: 200, result: 'plain' });
+    expect(readPath(text, 'body')).toEqual({ found: true, value: 'plain' });
+    expect(readPath(text, 'headers.x')).toEqual({ found: false });
   });
 });

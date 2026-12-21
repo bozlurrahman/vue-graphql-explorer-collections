@@ -61,3 +61,23 @@ export function isPlaceholderOnly(value: unknown): boolean {
   const rest = value.replace(PLACEHOLDER, ' ').trim().toLowerCase();
   return rest === '' || SCHEMES.has(rest);
 }
+
+/** `{{$name}}`: Postman's dynamic variables (`{{$guid}}`, `{{$timestamp}}`), which this package does not fill. */
+const DYNAMIC = /\{\{\s*(\$[A-Za-z0-9_.-]*)\s*\}\}/g;
+
+/** The dynamic variable names (with `$`) used in `text`, each once. */
+export function dynamicNames(text: string): string[] {
+  return [...new Set(Array.from(text.matchAll(DYNAMIC), m => m[1]!))];
+}
+
+/** `dynamicNames` for every string inside a parsed JSON value (object values and array items). */
+export function dynamicNamesDeep(value: unknown): string[] {
+  const out = new Set<string>();
+  const walk = (v: unknown): void => {
+    if (typeof v === 'string') for (const name of dynamicNames(v)) out.add(name);
+    else if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+  };
+  walk(value);
+  return [...out];
+}

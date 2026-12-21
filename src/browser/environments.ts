@@ -6,7 +6,7 @@
 // "current value". Nothing here logs values.
 import { computed, ref, type Ref } from 'vue-demi';
 import type { ExplorerPluginApi, ExplorerRequest } from 'vue-graphql-explorer/plugin';
-import { fillPlaceholdersDeep } from '../shared/placeholders';
+import { dynamicNames, dynamicNamesDeep, fillPlaceholders, fillPlaceholdersDeep } from '../shared/placeholders';
 import type { Environment, EnvironmentVariable } from '../shared/types';
 import type { CollectionsAdapter } from './adapters/types';
 
@@ -23,6 +23,10 @@ export interface EnvironmentDraft {
 const KEY_PATTERN = /^[A-Za-z0-9_.-]+$/;
 const SECRETS = 'secret-values';
 const ACTIVE = 'active-environment';
+
+/** Body types whose body is editor text, and the two with form rows. */
+const TEXT_BODIES = new Set(['json', 'text', 'xml']);
+const FORM_BODIES = new Set(['form-data', 'x-www-form-urlencoded']);
 
 const formatNames = (names: string[]) => names.map(n => `{{${n}}}`).join(', ');
 
@@ -165,24 +169,60 @@ export function createEnvironments(
   }
 
   /**
-   * `requests.onBeforeRequest`: fills `{{name}}` in variables and headers (string values; keys and the query text
-   * stay as they are). An unknown name stops the request with a message instead of sending the placeholder.
+   * `requests.onBeforeRequest`: fills `{{name}}` placeholders. GraphQL: string values in variables and headers (keys
+   * and the query text stay as they are). REST: also the URL, a text body (JSON, text, XML; raw text, so a
+   * placeholder may stand anywhere, as in Postman) and the key and value of enabled form rows. An unknown name, or a
+   * Postman dynamic variable such as `{{$guid}}`, stops the request with a message instead of sending the placeholder.
    */
   function fillRequest(request: ExplorerRequest): ExplorerRequest {
     const env = active.value;
     const known = env ? values(env) : new Map<string, string>();
-    const variables = fillPlaceholdersDeep(request.variables, known);
-    const headers = fillPlaceholdersDeep(request.headers, known);
-    const missing = [...new Set([...variables.missing, ...headers.missing])];
-    if (missing.length) {
+    const missing = new Set<string>();
+    const dynamic = new Set<string>();
+    const text = (value: string) => {
+      for (const name of dynamicNames(value)) dynamic.add(name);
+      const filled = fillPlaceholders(value, known);
+      for (const name of filled.missing) missing.add(name);
+      return filled.text;
+    };
+    const deep = <T>(value: T): T => {
+      for (const name of dynamicNamesDeep(value)) dynamic.add(name);
+      const filled = fillPlaceholdersDeep(value, known);
+      for (const name of filled.missing) missing.add(name);
+      return filled.value;
+    };
+
+    let next: ExplorerRequest = { ...request, variables: deep(request.variables), headers: deep(request.headers) };
+    if (request.kind === 'http') {
+      const bodyType = request.bodyType ?? 'none';
+      const body = TEXT_BODIES.has(bodyType) ? text(request.body ?? '') : request.body;
+      const formFields = FORM_BODIES.has(bodyType)
+        ? request.formFields?.map(field =>
+            field.enabled
+              ? { ...field, key: text(field.key), value: field.type === 'text' ? text(field.value) : field.value }
+              : field,
+          )
+        : request.formFields;
+      next = { ...next, url: text(request.url ?? ''), body, query: body ?? '', formFields };
+    }
+
+    if (dynamic.size) {
+      const names = [...dynamic].map(n => `{{${n}}}`).join(', ');
+      throw new Error(
+        `${names} ${dynamic.size > 1 ? 'are Postman dynamic variables' : 'is a Postman dynamic variable'}, ` +
+          'which this plugin does not fill. Put a value or an environment variable there. The request was not sent.',
+      );
+    }
+    if (missing.size) {
+      const names = [...missing];
       if (!env) {
         throw new Error(
-          `This request uses ${formatNames(missing)}, but no environment is selected. ` +
+          `This request uses ${formatNames(names)}, but no environment is selected. ` +
             'Pick one in the Environment section of the Collections panel. The request was not sent.',
         );
       }
-      const secretOnly = missing.filter(n => env.variables.some(v => v.key === n && v.secret));
-      const unknown = missing.filter(n => !secretOnly.includes(n));
+      const secretOnly = names.filter(n => env.variables.some(v => v.key === n && v.secret));
+      const unknown = names.filter(n => !secretOnly.includes(n));
       const parts = [
         unknown.length ? `${formatNames(unknown)} ${unknown.length > 1 ? 'are' : 'is'} not defined` : '',
         secretOnly.length
@@ -191,7 +231,7 @@ export function createEnvironments(
       ].filter(Boolean);
       throw new Error(`Environment "${env.name}": ${parts.join('; ')}. The request was not sent.`);
     }
-    return { ...request, variables: variables.value, headers: headers.value };
+    return next;
   }
 
   return { list, sorted, active, activeId, editor, setActive, load, draftOf, save, remove, setValues, fillRequest };

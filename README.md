@@ -22,12 +22,13 @@ headers are never saved; a placeholder such as `Bearer {{token}}` is.
 
 ![Save request dialog: name, target collection, note that credential headers are not saved](https://raw.githubusercontent.com/bozlurrahman/vue-graphql-explorer-collections/main/docs/media/save.png)
 
-**Environments.** `dev`, `staging`, `prod`: `{{name}}` in variables and headers takes the active environment's value
-when the request is sent. Secret values stay in this browser.
+**Environments.** `dev`, `staging`, `prod`: `{{name}}` in variables and headers (REST requests: also the URL, the
+body and form rows) takes the active environment's value when the request is sent. Secret values stay in this browser.
 
 ![Environments dialog with variables and a secret flag](https://raw.githubusercontent.com/bozlurrahman/vue-graphql-explorer-collections/main/docs/media/environments.png)
 
-**Post-response rules.** After a response, store a value (`data.login.token`) in the active environment. Rules, not
+**Post-response rules.** After a response, store a value (`data.login.token`; REST: `body.token`,
+`headers.x-request-id`, `status`) in the active environment. Rules, not
 scripts: a shared request never runs someone else's code.
 
 ![Post-response rule storing data.login.token in the token variable](https://raw.githubusercontent.com/bozlurrahman/vue-graphql-explorer-collections/main/docs/media/rules.png)
@@ -121,12 +122,17 @@ The plugin adds a **Collections** panel to the explorer's sidebar.
   frame shows where it goes, a closed folder opens while you hover over it, and Escape cancels. With the keyboard:
   Move up and Move down in the row menu. Search filters the tree.
 - **Environments.** The Environment section under the tree lists the environments: click one to make it active, edit
-  it, or add one with +. Write `{{name}}` in variables or headers; the value of the active environment goes in when
-  the request is sent. The editors keep the placeholder. Mark a variable secret to keep its value in this browser
-  only.
+  it, or add one with +. Write `{{name}}` in variables or headers, and in a REST request also in the URL, a text body
+  (JSON, text, XML) and the keys and values of enabled form rows. The value of the active environment goes in when
+  the request is sent; the editors keep the placeholder. A REST body is raw text, so a placeholder may stand anywhere
+  (`{"id": {{id}}}`); in GraphQL variables it goes inside a JSON string. An unknown name, a secret without a value in
+  this browser, or a Postman dynamic variable such as `{{$guid}}` stops the request with a message. Mark a variable
+  secret to keep its value in this browser only.
 - **Post-response rules.** The button next to the save button opens the rules of the current request: after a
   response, store the value at a path (`data.login.token`, `data.items[0].id`) in a variable of the active
-  environment. A notice names the changed variables, never their values. Rules are data, not scripts, so a shared
+  environment. A REST rule starts at `body` (the parsed JSON, or the text), `headers` (any case: `headers.X-Request-Id`)
+  or `status`: `body.token`, `headers.x-request-id`. A cross-origin API must list a header in
+  `Access-Control-Expose-Headers` for the browser to read it. A notice names the changed variables, never their values. Rules are data, not scripts, so a shared
   request never runs someone else's code in your browser.
 - **Conflicts.** When someone else saved the same request first, a dialog asks whether to overwrite their version or
   load it.
@@ -329,7 +335,11 @@ npm run playground        # Vue 3 playground (opens on Vite's port); npm run pla
 
 The playgrounds save to the demo server (`/collections`, SQLite in memory; `GX_DATABASE_URL=sqlite:./x.db` keeps
 the data in a file). The demo GraphQL API has `login(name, password: "demo")`; send its token as
-`Authorization: Bearer <token>` to try the host's auth. `npm run media` records the README pictures from the Vue 3
+`Authorization: Bearer <token>` to try the host's auth. For REST requests the demo server has a small API at `/api`
+(CORS open, so `http://localhost:4100/api` also works cross-origin): `GET /api/books`, `GET /api/books/:id`,
+`POST /api/login` (`{ "name": "...", "password": "demo" }`, returns `{ token }`), `GET /api/me` and `POST /api/books`
+(both with `Authorization: Bearer <token>`), and `POST /api/upload` (form-data, URL-encoded or binary; answers with
+names and sizes only). Every answer carries an `x-request-id` header. `npm run media` records the README pictures from the Vue 3
 playground (Chrome and ffmpeg needed).
 
 ## Contributing

@@ -1,7 +1,7 @@
 <!-- Post-response rules for one tab: after a response, store values from it in the active environment (for example
      the token a login mutation returns). Mounted as a header item, like the save dialog; opened by a toolbar button. -->
 <script setup lang="ts">
-import { ref, watch } from 'vue-demi';
+import { computed, ref, watch } from 'vue-demi';
 import { ExplorerDialog, type ExplorerPluginApi } from 'vue-graphql-explorer/plugin';
 import { parsePath } from '../../shared/response-path';
 import type { ResponseCapture } from '../../shared/types';
@@ -24,6 +24,10 @@ const emptyRow = (): Row => ({ uid: nextUid++, variable: '', path: '', secret: t
 const rows = ref<Row[]>([]);
 const problem = ref<string | null>(null);
 const NAME = /^[A-Za-z0-9_.-]+$/;
+
+/** REST rules read `{ status, headers, body }`; GraphQL rules read the result. */
+const rest = computed(() => props.api.tabs.list.find(t => t.id === capturesDialog.tabId)?.kind === 'http');
+const pathExample = computed(() => (rest.value ? 'body.token' : 'data.login.token'));
 
 watch(
   () => capturesDialog.open,
@@ -57,7 +61,9 @@ function save() {
       return;
     }
     if (!parsePath(path)) {
-      problem.value = `"${path}" is not a valid response path. Example: data.login.token or data.items[0].id.`;
+      problem.value = rest.value
+        ? `"${path}" is not a valid response path. Example: body.token, body.items[0].id or headers.x-request-id.`
+        : `"${path}" is not a valid response path. Example: data.login.token or data.items[0].id.`;
       return;
     }
     if (seen.has(variable)) {
@@ -77,7 +83,24 @@ const example = '{{token}}';
 <template>
   <div class="gx-captures">
     <ExplorerDialog :open="capturesDialog.open" title="Post-response" :width="620" @close="close">
-      <p class="gx-note">
+      <p v-if="rest" class="gx-note">
+        After a response, store values from it in the active environment. A path starts at
+        <code>body</code>
+        (the response body, JSON or text),
+        <code>headers</code>
+        (names in lower case) or
+        <code>status</code>
+        . For a login that returns
+        <code>{ "token": "..." }</code>
+        , set
+        <code>token</code>
+        from
+        <code>body.token</code>
+        and use
+        <code>{{ example }}</code>
+        in the headers of other requests.
+      </p>
+      <p v-else class="gx-note">
         After a successful response, store values from it in the active environment. For a login mutation that returns
         <code>{ data: { login: { token } } }</code>
         , set
@@ -108,7 +131,7 @@ const example = '{{token}}';
                 type="text"
                 class="gx-input"
                 aria-label="Response path"
-                placeholder="data.login.token"
+                :placeholder="pathExample"
               />
             </td>
             <td class="gx-center">

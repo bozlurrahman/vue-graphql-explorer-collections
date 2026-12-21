@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  dynamicNames,
+  dynamicNamesDeep,
   fillPlaceholders,
   fillPlaceholdersDeep,
   isPlaceholderOnly,
@@ -60,5 +62,13 @@ describe('headersToSave', () => {
     expect(headersToSave('not json')).toBe('');
     expect(headersToSave('[1]')).toBe('');
     expect(headersToSave('{"Cookie": "a=b"}')).toBe('');
+  });
+});
+
+describe('dynamic variables', () => {
+  it('finds Postman dynamic variables, which are not placeholders', () => {
+    expect(dynamicNames('id-{{$guid}}-{{ $timestamp }}-{{$guid}}-{{name}}')).toEqual(['$guid', '$timestamp']);
+    expect(placeholderNames('{{$guid}}')).toEqual([]);
+    expect(dynamicNamesDeep({ a: ['{{$randomInt}}'], b: { c: 'x' }, d: 3 })).toEqual(['$randomInt']);
   });
 });

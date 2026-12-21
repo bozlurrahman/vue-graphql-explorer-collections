@@ -20,9 +20,18 @@ contain breaking changes; they are listed under **Breaking**.
   status. The import dialog counts GraphQL and REST requests. A server without `http` gets "Import GraphQL requests
   only", with the REST requests listed as left out.
 - Export format version 2 when a file holds a REST request; GraphQL-only exports stay version 1.
+- Environments for REST requests (COL-14): `{{name}}` is filled in the URL, the headers, a text body (JSON, text,
+  XML; raw text, so a placeholder may stand anywhere) and the key and value of enabled form rows. Unknown names stop
+  the request as for GraphQL.
+- Post-response rules for REST requests read `{ status, headers, body }`: `body.token`, `headers.x-request-id`
+  (header names in any case), `status`. The dialog explains the REST paths in a REST tab.
+- Demo server: a REST API at `/api` (books, login with a token, `me`, upload for form-data and binary), CORS open
+  with `x-request-id` exposed. The playgrounds proxy `/api`.
 
 ### Changed
 
+- A Postman dynamic variable such as `{{$guid}}` in a request (GraphQL or REST) now stops the request with a message
+  instead of being sent as written.
 - Needs `vue-graphql-explorer` `^0.4.0` (peer range; was `^0.3.0`).
 - Import: a literal credential (header, URL query parameter, text form field) is now replaced by a placeholder
   (`Bearer {{token}}`, `{{x_api_key}}`) with an empty secret variable in the imported environment, instead of being

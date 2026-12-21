@@ -15,6 +15,8 @@ export default defineConfig({
       '/graphql': { target: process.env.VITE_PROXY_TARGET ?? demoServer },
       // The collections handler always runs on the demo server.
       '/collections': { target: demoServer },
+      // The demo REST API (REST requests); also reachable cross-origin at the demo server itself.
+      '/api': { target: demoServer },
     },
   },
 });

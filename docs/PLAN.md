@@ -606,9 +606,27 @@ parameters are edited in the URL).
     playgrounds: an imported REST request opens in a REST tab with its method, URL and form rows.
   - 2026-12-21: core `0.4.0` on npm; peer, dev and playground ranges `^0.4.0`, installed from npm. Checks: lint,
     typecheck, `npm test` (100, 3 skipped), `npm run test:vue2` (23), build, pack check.
-- [ ] **COL-14 Environments and post-response rules for REST.** Planned 2026-12-17. Placeholder fill in URL, headers,
+- [x] **COL-14 Environments and post-response rules for REST.** Planned 2026-12-17. Placeholder fill in URL, headers,
   body and form fields; unknown-name stop; rules on `{ status, headers, body }`. Demo server: a small REST API
   (`/api/books`, with CORS, a login that returns a token, an upload route for form-data and binary).
+  - Done 2026-12-21. `fillRequest` (`src/browser/environments.ts`) fills the URL, headers, a text body (`json`,
+    `text`, `xml`) and the key and value of enabled form rows (file rows: the key only); the body of other body types
+    and disabled rows are not read, so a placeholder there never stops a send. It returns `body` and `query` both,
+    so the core takes the filled body either way.
+  - `{{$name}}` (Postman dynamic variables, left as written by the COL-16 import) stops the request with its own
+    message, for GraphQL too (`dynamicNames` in `src/shared/placeholders.ts`). Before, such a value was sent as
+    written.
+  - Rules: `restResponseRoot` and `restPath` in `src/shared/response-path.ts`; a REST response (`kind: 'http'`) is
+    read as `{ status, headers, body }`, header names lower-cased. Rules run on any status (a 401 login reports the
+    missing path). `CapturesDialog.vue` shows REST help and placeholder `body.token` in a REST tab.
+  - Demo server: `/api/books` (GET, GET `:id`, POST with Bearer token), `/api/login`, `/api/me`, `/api/upload`
+    (form-data and URL-encoded through `Request.formData()`, binary: type and size), `x-request-id` on every answer
+    and in `Access-Control-Expose-Headers`. Both playgrounds proxy `/api`.
+  - Checks: lint, typecheck, `npm test` (107, 3 skipped: 6 new unit tests, 3 new component tests), `npm run
+    test:vue2` (26), build, pack check. Headless Chrome in both playgrounds against the demo server, cross-origin
+    (`http://localhost:<port>/api` from the Vite origin): login stores `{{token}}` (secret, browser only) and `{{rid}}`
+    from `headers.X-Request-Id`; "Add book" with `Bearer {{token}}` gets 201; URL-encoded form row filled;
+    `{{$guid}}` stops; no console warnings.
 - [ ] **COL-15 Relay (optional).** Planned 2026-12-17; later, not in `0.2.0` (owner, 2026-12-17). Starts when a host
   needs it. `relay.allow`, `POST /relay`, address and redirect checks,
   limits, `authorize(..., 'relay', ...)`, sender through `requests.setHttpSender` (new core hook). Handler tests over real
@@ -686,7 +704,7 @@ Then update the status table below.
 | COL-10 | Docs                                              | done 2026-12-13                                            |
 | COL-12 | REST: data model, server, `GET /info`             | done 2026-12-20 |
 | COL-13 | REST: save and open (needs core EXP-18) | done 2026-12-21 (core `^0.4.0` from npm) |
-| COL-14 | REST: environments, post-response rules           | planned 2026-12-17                                         |
+| COL-14 | REST: environments, post-response rules           | done 2026-12-21                                            |
 | COL-15 | REST: relay (optional)                            | later, not in 0.2.0 (owner, 2026-12-17)                    |
 | COL-16 | REST: Postman and Insomnia import, format v2      | built 2026-12-20; send test with COL-13/14 |
 | COL-17 | REST: docs, release 0.2.0                         | planned 2026-12-17                                         |

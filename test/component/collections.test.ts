@@ -70,6 +70,7 @@ afterEach(() => {
   unmount = undefined;
   document.body.innerHTML = '';
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 async function mountExplorer(plugin = createCollectionsPlugin({ storage: 'local' }), headers?: Record<string, string>) {
@@ -1084,6 +1085,154 @@ describe(`collections plugin on Vue ${vueMajor}`, () => {
       await settle();
       const calls = sent();
       expect(calls[calls.length - 1]![1]?.headers).toMatchObject({ Authorization: 'Bearer tok-123' });
+    });
+
+    describe('REST requests (COL-14)', () => {
+      const urlInput = (w: Wrapper) => w.find('.graphiql-url-input').element as unknown as HTMLInputElement;
+      const methodSelect = (w: Wrapper) => w.find('.graphiql-url-method').element as unknown as HTMLSelectElement;
+      const bodyType = (w: Wrapper) => w.find('.graphiql-body-type').element as unknown as HTMLSelectElement;
+      /** The REST calls the explorer made with `fetch`. */
+      function stubFetch(status = 200, body: unknown = { ok: true }, headers: Record<string, string> = {}) {
+        const fetchMock = vi.fn(
+          async (_url: string, _init?: RequestInit) =>
+            new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } }),
+        );
+        vi.stubGlobal('fetch', fetchMock);
+        return fetchMock;
+      }
+      async function devEnvironment(w: Wrapper) {
+        await createEnvironment(w, 'Dev', [
+          ['base', 'https://api.example.com'],
+          ['id', '7'],
+          ['name', 'ann'],
+          ['key', 'k-secret', true],
+        ]);
+        clickButton(dialog('Environments')!, 'Close');
+        await settle();
+      }
+      const notices = (w: Wrapper) =>
+        Array.from(w.element.querySelectorAll('.graphiql-notice'))
+          .map(n => n.textContent)
+          .join(' ');
+
+      it('fills {{name}} in the URL, headers, body and form rows', async () => {
+        const fetchMock = stubFetch();
+        const w = await mountExplorer();
+        await devEnvironment(w);
+        await addTab(w, 'REST');
+        await change(methodSelect(w), 'POST');
+        await type(urlInput(w), '{{base}}/books/{{id}}?q={{ name }}');
+        await change(bodyType(w), 'json');
+        await type(queryEditor(w), '{"id": {{id}}, "who": "{{name}}"}');
+        await type(headerEditor(w), '{"X-Id": "n-{{id}}", "X-Api-Key": "{{key}}"}');
+        await w.find('.execute-btn').trigger('click');
+        await settle();
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        const [url, init] = fetchMock.mock.calls[0]!;
+        expect(url).toBe('https://api.example.com/books/7?q=ann');
+        expect(init?.body).toBe('{"id": 7, "who": "ann"}');
+        expect(init?.headers).toMatchObject({ 'X-Id': 'n-7', 'X-Api-Key': 'k-secret' });
+
+        // Form rows: key and value of enabled text rows.
+        await change(bodyType(w), 'x-www-form-urlencoded');
+        const form = () => w.element.querySelector('.graphiql-form-fields') as HTMLElement;
+        if (!form().querySelector('input[aria-label="Key"]')) {
+          clickButton(form(), 'Add field');
+          await settle();
+        }
+        await change(form().querySelector('input[aria-label="Key"]') as HTMLInputElement, 'user_{{id}}');
+        await change(form().querySelector('input[aria-label="Value"]') as HTMLInputElement, '{{name}}');
+        await w.find('.execute-btn').trigger('click');
+        await settle();
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(String(fetchMock.mock.calls[1]![1]?.body)).toBe('user_7=ann');
+      });
+
+      it('stops on an unknown name or a Postman dynamic variable', async () => {
+        const fetchMock = stubFetch();
+        const w = await mountExplorer();
+        await devEnvironment(w);
+        await addTab(w, 'REST');
+        await type(urlInput(w), '{{base}}/books/{{missing}}');
+        await w.find('.execute-btn').trigger('click');
+        await settle();
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(responseText(w)).toBe('Environment "Dev": {{missing}} is not defined. The request was not sent.');
+
+        await type(urlInput(w), '{{base}}/books/{{$guid}}');
+        await w.find('.execute-btn').trigger('click');
+        await settle();
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(responseText(w)).toContain('{{$guid}} is a Postman dynamic variable');
+
+        // A placeholder in the body of a GET (body type none) is not read.
+        await type(urlInput(w), '{{base}}/books');
+        await w.find('.execute-btn').trigger('click');
+        await settle();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+      });
+
+      it('stores values from the status, headers and body (post-response rules)', async () => {
+        const fetchMock = stubFetch(201, { token: 'tok-9', user: { id: 4 } }, { 'x-request-id': 'r-5' });
+        const w = await mountExplorer();
+        await devEnvironment(w);
+        await addTab(w, 'REST');
+        await change(methodSelect(w), 'POST');
+        await type(urlInput(w), '{{base}}/login');
+
+        await openPanel(w);
+        await w
+          .find('.graphiql-toolbar button[aria-label="Post-response: store values in the environment"]')
+          .trigger('click');
+        await settle();
+        const box = dialog('Post-response')!;
+        expect(box.textContent).toContain('A path starts at');
+        expect((box.querySelector('input[aria-label="Response path"]') as HTMLInputElement).placeholder).toBe(
+          'body.token',
+        );
+        const rules: [string, string, boolean][] = [
+          ['token', 'body.token', true],
+          ['rid', 'headers.X-Request-Id', false],
+          ['code', 'status', false],
+          ['uid', 'body.user.id', false],
+        ];
+        for (let i = 0; i < rules.length; i++) {
+          if (i) {
+            clickButton(box, 'Add rule');
+            await settle();
+          }
+          const tr = box.querySelectorAll('tbody tr')[i]!;
+          const [variable, path, secret] = rules[i]!;
+          await change(tr.querySelector('input[aria-label="Variable"]') as HTMLInputElement, variable);
+          await change(tr.querySelector('input[aria-label="Response path"]') as HTMLInputElement, path);
+          const flag = tr.querySelector('input[aria-label="Secret"]') as HTMLInputElement;
+          if (flag.checked !== secret) await check(flag);
+        }
+        clickButton(box, 'Apply');
+        await settle();
+        expect(dialog('Post-response')).toBeNull();
+
+        await w.find('.execute-btn').trigger('click');
+        await settle();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(notices(w)).toContain('Stored {{token}}, {{rid}}, {{code}}, {{uid}} in "Dev".');
+        expect(notices(w)).not.toContain('tok-9');
+        const data = localStorage.getItem('graphiql:plugin:collections:local-data')!;
+        expect(data).toContain('"key":"rid","value":"r-5"');
+        expect(data).toContain('"key":"code","value":"201"');
+        expect(data).toContain('"key":"uid","value":"4"');
+        expect(data).not.toContain('tok-9');
+        expect(localStorage.getItem('graphiql:plugin:collections:secret-values')).toContain('tok-9');
+
+        // The next request uses the token.
+        await type(urlInput(w), '{{base}}/me');
+        await change(methodSelect(w), 'GET');
+        await type(headerEditor(w), '{"Authorization": "Bearer {{token}}"}');
+        await w.find('.execute-btn').trigger('click');
+        await settle();
+        expect(fetchMock.mock.calls[1]![1]?.headers).toMatchObject({ Authorization: 'Bearer tok-9' });
+      });
     });
 
     it('reports a missing path and a missing environment', async () => {
