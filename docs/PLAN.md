@@ -675,6 +675,12 @@ parameters are edited in the URL).
   bodies, `{{baseUrl}}` from `servers`), Thunder Client, Bruno (`.bru` files: needs a folder or zip input).
 - [ ] **COL-17 Docs and release `0.2.0`.** Planned 2026-12-17. README (REST requests, file rows, CORS, `GET /info`,
   format version 2), CHANGELOG, peer range `^0.4.0`, a host check like COL-09.
+  - 2026-12-21: README section "REST requests" (saved shape, files, credentials, CORS, server version), `GET /info` in
+    the HTTP API table, import and export of REST requests (format version 2, credentials to placeholders, dynamic
+    variables), security notes (files, no server-side sending). CHANGELOG `[0.2.0]`, version `0.2.0`. Checks: lint,
+    typecheck, 108 + 27 tests (database contract suites in CI), build, pack check (54 files, 111.5 kB).
+  - Open: host check like COL-09 (intelli-app-operations: nuxt on core `^0.4.0`, server and nuxt on `^0.2.0`), then
+    tag `v0.2.0`.
 
 Each step: lint, typecheck, tests on Vue 3 and Vue 2.7, server tests, both playgrounds in headless Chrome, CHANGELOG.
 
@@ -714,5 +720,5 @@ Then update the status table below.
 | COL-14 | REST: environments, post-response rules           | done 2026-12-21                                            |
 | COL-15 | REST: relay (optional)                            | later, not in 0.2.0 (owner, 2026-12-17)                    |
 | COL-16 | REST: Postman and Insomnia import, format v2      | done 2026-12-21 (send test against the demo REST API) |
-| COL-17 | REST: docs, release 0.2.0                         | planned 2026-12-17                                         |
+| COL-17 | REST: docs, release 0.2.0                         | release prepared 2026-12-21; host check, tag open |
 | COL-18 | More import sources (HAR, Insomnia v5 first)      | after 0.2.0 (owner, 2026-12-20)                            |

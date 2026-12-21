@@ -1,6 +1,6 @@
 {
   "name": "vue-graphql-explorer-collections",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Collections plugin for vue-graphql-explorer: saved requests, folders, environments, Postman and Insomnia import, optional shared database",
   "license": "MIT",
   "author": "Bozlur Rahman",

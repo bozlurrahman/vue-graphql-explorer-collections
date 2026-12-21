@@ -1,19 +1,19 @@
 # vue-graphql-explorer-collections
 
 Postman-style collections for [`vue-graphql-explorer`](https://github.com/bozlurrahman/vue-graphql-explorer), the
-GraphiQL-style explorer for Vue 2.7 and Vue 3. Save requests in collections and folders, switch environments, keep a
+GraphiQL-style explorer for Vue 2.7 and Vue 3. Save GraphQL and REST requests in collections and folders, switch environments, keep a
 login token with a post-response rule, import from Postman or Insomnia, and share it all with your team through an
 optional Node server part.
 
-Status: 0.x. Minor versions may break the API; see [`CHANGELOG.md`](CHANGELOG.md). Needs `vue-graphql-explorer` 0.3
-(plugin API version 1). Plan and status: [`docs/PLAN.md`](docs/PLAN.md).
+Status: 0.x. Minor versions may break the API; see [`CHANGELOG.md`](CHANGELOG.md). Needs `vue-graphql-explorer` 0.4
+(plugin API version 1, REST tabs). Plan and status: [`docs/PLAN.md`](docs/PLAN.md).
 
 ![Pick an environment, log in, and the token goes into the environment; the next request uses it](https://raw.githubusercontent.com/bozlurrahman/vue-graphql-explorer-collections/main/docs/media/collections.gif)
 
 ## Features
 
-**Collections.** Collections, folders and saved requests (query, variables, headers, operation name) in a tree
-beside the editor. Open one in a tab, rename, duplicate, move with drag and drop, search by name.
+**Collections.** Collections, folders and saved requests in a tree beside the editor: GraphQL (query, variables,
+headers, operation name) and REST (method, URL, headers, body, form rows). Open one in a tab, rename, duplicate, move with drag and drop, search by name.
 
 ![Collections panel with folders and saved requests, a request open and run](https://raw.githubusercontent.com/bozlurrahman/vue-graphql-explorer-collections/main/docs/media/collections.png)
 
@@ -33,8 +33,12 @@ scripts: a shared request never runs someone else's code.
 
 ![Post-response rule storing data.login.token in the token variable](https://raw.githubusercontent.com/bozlurrahman/vue-graphql-explorer-collections/main/docs/media/rules.png)
 
+**REST requests.** The plugin turns on the explorer's REST tabs: method, URL, a JSON, text, XML, form-data,
+URL-encoded or binary body, and the response status and headers. Save, open, environments and post-response rules
+work as for GraphQL. See [REST requests](#rest-requests).
+
 **Import and export.** Postman collections (v2.1, v2.0) and environments, Insomnia v4 exports, and this package's own
-JSON export. A preview lists what is added and what is left out.
+JSON export, GraphQL and REST requests alike. A preview lists what is added and what is left out.
 
 ![Import dialog previewing a Postman collection](https://raw.githubusercontent.com/bozlurrahman/vue-graphql-explorer-collections/main/docs/media/import.png)
 
@@ -52,6 +56,7 @@ It is also the official example of a plugin built only on the explorer's public 
 - [Install](#install)
 - [Browser](#browser)
 - [Using the panel](#using-the-panel)
+- [REST requests](#rest-requests)
 - [Server](#server)
 - [Your own storage (adapter)](#your-own-storage-adapter)
 - [Import and export](#import-and-export)
@@ -137,6 +142,29 @@ The plugin adds a **Collections** panel to the explorer's sidebar.
 - **Conflicts.** When someone else saved the same request first, a dialog asks whether to overwrite their version or
   load it.
 
+## REST requests
+
+The plugin declares `rest: true`, so the explorer's REST tabs are on while it is installed (`vue-graphql-explorer`
+0.4). The add-tab button then offers a GraphQL or a REST request.
+
+- **Saved shape.** A REST request (`type: 'http'`) keeps the method, URL, headers, body type, body, form rows and
+  post-response rules. GraphQL requests keep the shape from 0.1. Tree rows show a REST request's method.
+- **Files.** A file row in a form-data body, and a binary body, keep only the file's name, never its content: a
+  file cannot be shared through the server or an export. After opening such a request, a note asks for the file
+  again; sending with a file row still empty stops with "Choose a file for `avatar`".
+- **Credentials.** Saving removes literal credentials from the headers, the URL query (`?api_key=...`) and text form
+  rows with a credential-like name. Placeholders stay: write `{{token}}`. The save dialog says what was removed.
+- **Environments and rules.** See [Using the panel](#using-the-panel): `{{name}}` in the URL, headers, body and form
+  rows; rules on `body`, `headers` and `status`.
+- **CORS.** The browser sends REST requests itself, with `fetch`. An API on another origin must allow this page's
+  origin (CORS), and must list a response header in `Access-Control-Expose-Headers` for a rule to read it. When a
+  request fails before a response, the response pane names CORS as a likely cause. The host's `headers` prop goes
+  only to the explorer's own `url` origin, never to other APIs.
+- **Server version.** A 0.1 server would drop the REST fields without an error. The browser asks the server's
+  `GET /info` once and refuses a REST save to a server without the `http` feature, with a message to upgrade the
+  server package. An import into such a server offers "Import GraphQL requests only". Upgrade the server and the
+  browser package together; no database migration is needed.
+
 ## Server
 
 ```ts
@@ -212,6 +240,7 @@ The browser's HTTP adapter uses these routes, relative to the mount path. Everyt
 
 | Method and path                     | Body or query                                  | Action              |
 | ----------------------------------- | ---------------------------------------------- | ------------------- |
+| `GET /info`                         |                                                | none                |
 | `GET /workspaces`                   |                                                | read, per workspace |
 | `POST /workspaces`                  | `{ name }`                                     | write (`null`)      |
 | `GET /nodes?workspaceId=`           |                                                | read                |
@@ -224,7 +253,8 @@ The browser's HTTP adapter uses these routes, relative to the mount path. Everyt
 | `PATCH /environments/:id`           | `EnvironmentChanges` and `version`             | write               |
 | `DELETE /environments/:id?version=` |                                                | write               |
 
-A write with an older `version` answers 409 with `{ current }`, the stored item (or `null` when it was deleted).
+`GET /info` answers `{ features: ['http'] }` (REST requests supported) without asking `authorize`; it holds no
+data. A write with an older `version` answers 409 with `{ current }`, the stored item (or `null` when it was deleted).
 Errors answer `{ error }`. Every answer has `cache-control: no-store`.
 
 ## Your own storage (adapter)
@@ -261,28 +291,36 @@ createCollectionsPlugin({ adapter });
 The import button in the panel reads a file (or pasted text) and shows what it holds before anything is saved.
 Imported collections are added; nothing is replaced or merged.
 
-- **Postman** collection v2.1 or v2.0: folders, requests with a GraphQL body or a JSON body with `query`, headers,
-  Bearer and API-key auth (also inherited from folders and the collection) as headers, collection variables as an
-  environment. A post-response (`test`) script that only stores response values
-  (`pm.environment.set('token', pm.response.json().data.login.token)`) becomes a post-response rule; other scripts
-  are not imported and are counted. Postman environment files become environments.
+- **Postman** collection v2.1 or v2.0: folders; requests with a GraphQL body (or a JSON body with `query`) become
+  GraphQL requests, all others REST requests (method, URL with path variables and enabled query parameters, every
+  body type, form rows, files by name only). Bearer, API-key (header or query) and Basic auth, also inherited from
+  folders and the collection, become headers or query parameters. Collection variables become an environment. A
+  post-response (`test`) script that only stores response values
+  (`pm.environment.set('token', pm.response.json().data.login.token)`, `pm.response.headers.get('X-Request-Id')`,
+  `pm.response.code`) becomes a post-response rule; its variables become secret. Other scripts are not imported and
+  are counted. Postman environment files become environments.
 - **Insomnia** v4 export (JSON; Insomnia 8+: export as "Insomnia v4"): workspaces become collections, request
   groups folders; `{{ _.name }}` becomes `{{name}}`; base and sub environments become environments.
-- **Own format** (`*.collections.json`, `"format": "vue-graphql-explorer-collections"`, `"version": 1`): from Export
-  all (every collection and environment) or Export in a collection's menu. A team can commit the file and import it
-  again.
-- Requests that are not GraphQL are left out and listed. The request URL is not kept: the explorer sends every
-  request to its own endpoint.
-- Credential headers with a literal value (`Authorization: Bearer abc`, cookies, API keys) are left out of imports
-  and exports; placeholders (`Bearer {{token}}`) stay. Variables with credential-like names (`token`, `apiKey`,
-  `password`) and Postman secret variables become secret: their values stay in this browser. Exports never hold
-  secret values.
+- **Own format** (`*.collections.json`, `"format": "vue-graphql-explorer-collections"`): from Export all (every
+  collection and environment) or Export in a collection's menu. A team can commit the file and import it again.
+  `"version": 2` when the file holds a REST request, `1` otherwise; a 0.1 plugin refuses a version 2 file as "newer"
+  instead of losing requests.
+- Left out and listed: unknown body types and methods, gRPC and WebSocket requests. A GraphQL request's URL is not
+  kept: the explorer sends GraphQL to its own endpoint.
+- A literal credential (an `Authorization` or API-key header, a cookie, a credential-like URL query parameter or
+  text form row) becomes a placeholder (`Bearer {{token}}`, `{{x_api_key}}`) with an empty secret variable in the
+  imported environment; Basic auth becomes `Basic {{basicAuth}}` (put the Base64 of `user:password` there).
+  Variables with credential-like names (`token`, `apiKey`, `password`) and Postman secret variables become secret:
+  their values stay in this browser. Exports never hold secret values or literal credentials.
+- Postman dynamic variables (`{{$guid}}`, `{{$timestamp}}`) are imported as written; sending such a request stops
+  with a message until you replace them.
 - `parseImport(text)` and `buildExport(nodes, environments)` are exported from both entries for scripts.
 
 ## Security
 
 - **Credential headers are never saved.** `Authorization`, `Cookie` and headers whose name looks like a credential
-  (`token`, `api-key`, `session`, ...) are removed before a save, in the browser and again on the server. A header
+  (`token`, `api-key`, `session`, ...) are removed before a save, in the browser and again on the server. For REST
+  requests also credential-like URL query parameters and text form rows. A header
   whose value is only a placeholder (`Bearer {{token}}`) is kept, because it holds no secret.
 - **Secret environment values stay in the browser**, in the plugin's own storage. The adapter and the server get the
   name with an empty value.
@@ -292,6 +330,9 @@ Imported collections are added; nothing is replaced or merged.
 - **Nothing is logged.** The handler and the plugin do not log requests, headers or values.
 - **The host's headers** (`headers` prop) go only to your collections URL, and are never stored.
 - **Shared requests run no code.** Post-response rules are paths, not scripts.
+- **Files are never stored or shared.** Only file names are saved.
+- **No server-side sending.** REST requests go from the browser, so the server part never fetches URLs that users
+  type (no server-side request forgery).
 
 Report security problems as described in [`SECURITY.md`](SECURITY.md), not in a public issue.
 

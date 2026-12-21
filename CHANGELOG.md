@@ -6,6 +6,12 @@ contain breaking changes; they are listed under **Breaking**.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-21
+
+REST requests next to GraphQL requests: save, open, environments, post-response rules, import and export. Needs
+`vue-graphql-explorer` 0.4 in the browser; upgrade the server part together with the browser part (no database
+migration).
+
 ### Added
 
 - REST requests in the data model (COL-12): a saved request is a GraphQL request (the shape from 0.1.x, unchanged)
@@ -25,6 +31,8 @@ contain breaking changes; they are listed under **Breaking**.
   the request as for GraphQL.
 - Post-response rules for REST requests read `{ status, headers, body }`: `body.token`, `headers.x-request-id`
   (header names in any case), `status`. The dialog explains the REST paths in a REST tab.
+- README: REST requests section (files, credentials, CORS, server version), `GET /info`, import of REST requests,
+  export format version 2.
 - Demo server: a REST API at `/api` (books, login with a token, `me`, upload for form-data and binary), CORS open
   with `x-request-id` exposed. The playgrounds proxy `/api`.
 
@@ -39,8 +47,7 @@ contain breaking changes; they are listed under **Breaking**.
 - Import: requests that are not GraphQL are imported as REST requests instead of being skipped. Only unknown body
   types and methods, gRPC and WebSocket requests are skipped.
 - REST tabs (COL-13): the plugin sets `rest: true`, so the explorer's REST tabs are on. A saved REST request opens
-  in a REST tab; tree rows show its method. `Ctrl+S`, the save dialog, the
-  unsaved dot and the conflict dialog work for REST tabs. Saving removes literal credentials from headers, URL query
+  in a REST tab; tree rows show its method. `Ctrl+S`, the save dialog, the unsaved dot and the conflict dialog work for REST tabs. Saving removes literal credentials from headers, URL query
   parameters and text form fields; the suggested name is the method and path without the query string. After
   opening a request with file rows or a binary body, a note asks for the files again. A REST save to a server
   without `http` is refused with a message to upgrade the server package.
@@ -105,5 +112,6 @@ First release. Needs `vue-graphql-explorer` 0.3 (plugin API version 1).
   ES modules) and `typesVersions` for TypeScript's `node10` resolution, so a NestJS server compiled to CommonJS can
   use it. `vue` and `vue-graphql-explorer` are optional peers, so a server-only install does not pull Vue in.
 
-[Unreleased]: https://github.com/bozlurrahman/vue-graphql-explorer-collections/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/bozlurrahman/vue-graphql-explorer-collections/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/bozlurrahman/vue-graphql-explorer-collections/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/bozlurrahman/vue-graphql-explorer-collections/releases/tag/v0.1.0
