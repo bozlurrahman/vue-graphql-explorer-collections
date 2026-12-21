@@ -590,9 +590,22 @@ parameters are edited in the URL).
     request on SQLite; handler: `/info`, validation, credential removal, `/import` with REST); build; pack check.
     Not run: the contract suite on PostgreSQL, MariaDB and MongoDB (needs the Docker services; CI job
     `databases`).
-- [ ] **COL-13 Save and open REST tabs.** Planned 2026-12-17. Needs core EXP-18 (`0.4.0`). Save dialog, `Ctrl+S`,
+- [x] **COL-13 Save and open REST tabs.** Planned 2026-12-17. Needs core EXP-18 (`0.4.0`). Save dialog, `Ctrl+S`,
   unsaved dot and conflicts for REST tabs; opening a saved REST request; method on tree rows; "New request" asks
   the kind; "choose the file again" note after opening a request with file rows.
+  - Built 2026-12-20 (not committed), against a local build of core EXP-18 (`ddeda15`) installed with
+    `npm install --no-save` (root and both playgrounds); `package.json` still names `^0.3.0`.
+  - `src/browser/state.ts`: `requestFromTab` builds either kind (REST: `requestForStorage`, so literal credentials
+    in headers, URL and text form rows are removed); `differs` compares method, URL, body type, body, form rows
+    and file name; `open` and the conflict dialog's "saved version" fill REST tabs; `canSave` refuses a REST save
+    when `GET /info` has no `http`; tree rows get the method as hint; `defaultName` suggests method and path
+    without the query string (a query may hold a key, and names are stored as typed).
+  - The plugin sets `rest: true`. "New request" asking the kind is the core's add-tab menu (GraphQL / REST).
+  - Tests: 4 component tests (save with credentials removed and tree hint, unsaved dot and save in place, open
+    with the file note, refusal on an old server); existing tests use the add-tab menu. Headless Chrome in both
+    playgrounds: an imported REST request opens in a REST tab with its method, URL and form rows.
+  - 2026-12-21: core `0.4.0` on npm; peer, dev and playground ranges `^0.4.0`, installed from npm. Checks: lint,
+    typecheck, `npm test` (100, 3 skipped), `npm run test:vue2` (23), build, pack check.
 - [ ] **COL-14 Environments and post-response rules for REST.** Planned 2026-12-17. Placeholder fill in URL, headers,
   body and form fields; unknown-name stop; rules on `{ status, headers, body }`. Demo server: a small REST API
   (`/api/books`, with CORS, a login that returns a token, an upload route for form-data and binary).
@@ -671,8 +684,8 @@ Then update the status table below.
 | COL-08 | Drag and drop                                     | done 2026-12-08 (`ac4c53a`)                                |
 | COL-09 | First host integration (NestJS + Nuxt, MariaDB)   | done 2026-12-13 (with 0.1.0 from npm)                      |
 | COL-10 | Docs                                              | done 2026-12-13                                            |
-| COL-12 | REST: data model, server, `GET /info`             | done 2026-12-20; REST save check with COL-13 |
-| COL-13 | REST: save and open (needs core EXP-18)           | planned 2026-12-17                                         |
+| COL-12 | REST: data model, server, `GET /info`             | done 2026-12-20 |
+| COL-13 | REST: save and open (needs core EXP-18) | done 2026-12-21 (core `^0.4.0` from npm) |
 | COL-14 | REST: environments, post-response rules           | planned 2026-12-17                                         |
 | COL-15 | REST: relay (optional)                            | later, not in 0.2.0 (owner, 2026-12-17)                    |
 | COL-16 | REST: Postman and Insomnia import, format v2      | built 2026-12-20; send test with COL-13/14 |

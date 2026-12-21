@@ -23,12 +23,18 @@ contain breaking changes; they are listed under **Breaking**.
 
 ### Changed
 
+- Needs `vue-graphql-explorer` `^0.4.0` (peer range; was `^0.3.0`).
 - Import: a literal credential (header, URL query parameter, text form field) is now replaced by a placeholder
   (`Bearer {{token}}`, `{{x_api_key}}`) with an empty secret variable in the imported environment, instead of being
   left out. Basic auth becomes `Basic {{basicAuth}}`.
 - Import: requests that are not GraphQL are imported as REST requests instead of being skipped. Only unknown body
   types and methods, gRPC and WebSocket requests are skipped.
-- Opening a saved REST request shows a message until `vue-graphql-explorer` 0.4.0 (REST tabs, COL-13).
+- REST tabs (COL-13): the plugin sets `rest: true`, so the explorer's REST tabs are on. A saved REST request opens
+  in a REST tab; tree rows show its method. `Ctrl+S`, the save dialog, the
+  unsaved dot and the conflict dialog work for REST tabs. Saving removes literal credentials from headers, URL query
+  parameters and text form fields; the suggested name is the method and path without the query string. After
+  opening a request with file rows or a binary body, a note asks for the files again. A REST save to a server
+  without `http` is refused with a message to upgrade the server package.
 
 ## [0.1.0] - 2026-12-13
 

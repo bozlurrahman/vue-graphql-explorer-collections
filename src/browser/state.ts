@@ -11,8 +11,16 @@ import { buildExport, createTrees, exportFileName } from '../shared/export';
 import { withoutHttpRequests, type ImportResult } from '../shared/import';
 import { isPlaceholderOnly } from '../shared/placeholders';
 import { readPath, valueText } from '../shared/response-path';
-import { isHttpRequest } from '../shared/requests';
-import type { CollectionNode, GraphqlRequest, ResponseCapture, SavedRequest, Workspace } from '../shared/types';
+import { HTTP_BODY_TYPES, HTTP_METHODS, isHttpRequest, requestForStorage } from '../shared/requests';
+import type {
+  CollectionNode,
+  FormField,
+  GraphqlRequest,
+  HttpRequest,
+  ResponseCapture,
+  SavedRequest,
+  Workspace,
+} from '../shared/types';
 import { ConflictError, type CollectionsAdapter } from './adapters/types';
 import { positionAt, siblingsOf } from './drag';
 import { createEnvironments } from './environments';
@@ -89,8 +97,36 @@ export function headersToSave(text: string): string {
   return Object.keys(out).length === entries.length ? text : JSON.stringify(out, null, 2);
 }
 
-/** The request a tab holds, as it would be saved (credential headers removed, placeholders kept). */
-export function requestFromTab(tab: PluginTab, description = ''): GraphqlRequest {
+/** True for a REST tab (core EXP-18). */
+export function isHttpTab(tab: PluginTab | null | undefined): boolean {
+  return tab?.kind === 'http';
+}
+
+/** The REST request a tab holds, before credentials are removed. */
+function rawHttpRequest(tab: PluginTab, description: string): HttpRequest {
+  return {
+    type: 'http',
+    method: HTTP_METHODS.includes(tab.method as never) ? tab.method! : 'GET',
+    url: tab.url ?? '',
+    headers: tab.headers,
+    bodyType: HTTP_BODY_TYPES.includes(tab.bodyType as never) ? tab.bodyType! : 'none',
+    body: tab.body ?? tab.query,
+    formFields: (tab.formFields ?? []).map(({ key, value, type, enabled }) => ({ key, value, type, enabled })),
+    fileName: tab.fileName ?? '',
+    description,
+    ...(tabCaptures(tab).length ? { captures: tabCaptures(tab) } : {}),
+  };
+}
+
+/**
+ * The request a tab holds, as it would be saved: literal credentials removed (headers, and for REST also URL query
+ * parameters and text form fields), placeholders kept. A file row keeps its key and the file's name only.
+ */
+export function requestFromTab(tab: PluginTab, description = ''): SavedRequest {
+  if (isHttpTab(tab)) {
+    const request = requestForStorage(rawHttpRequest(tab, description));
+    return { ...request, headers: headersToSave(tab.headers) };
+  }
   return {
     query: tab.query,
     variables: tab.variables,
@@ -101,24 +137,88 @@ export function requestFromTab(tab: PluginTab, description = ''): GraphqlRequest
   };
 }
 
-/** True when the tab text differs from the saved request (operation name and description do not count). */
+const norm = (s: string | null | undefined) => (s ?? '').trim();
+
+/** True when the tab differs from the saved request (operation name and description do not count). */
 export function differs(tab: PluginTab, request: SavedRequest | undefined): boolean {
-  // REST requests open in REST tabs (core EXP-18, COL-13); a GraphQL tab never holds one.
-  if (!request || isHttpRequest(request)) return false;
+  if (!request) return false;
   const now = requestFromTab(tab);
-  const norm = (s: string | null | undefined) => (s ?? '').trim();
-  return (
-    norm(now.query) !== norm(request.query) ||
-    norm(now.variables) !== norm(request.variables) ||
-    norm(now.headers) !== norm(request.headers) ||
-    JSON.stringify(now.captures ?? []) !== JSON.stringify(request.captures ?? [])
-  );
+  if (isHttpRequest(request) !== isHttpRequest(now)) return true;
+  if (norm(now.headers) !== norm(request.headers)) return true;
+  if (JSON.stringify(now.captures ?? []) !== JSON.stringify(request.captures ?? [])) return true;
+  if (isHttpRequest(now) && isHttpRequest(request)) {
+    const fields = (list: FormField[]) => JSON.stringify(list.map(f => [f.key, f.value, f.type, f.enabled]));
+    return (
+      now.method !== request.method ||
+      norm(now.url) !== norm(request.url) ||
+      now.bodyType !== request.bodyType ||
+      norm(now.body) !== norm(request.body) ||
+      fields(now.formFields) !== fields(request.formFields) ||
+      (now.fileName ?? '') !== (request.fileName ?? '')
+    );
+  }
+  const a = now as GraphqlRequest;
+  const b = request as GraphqlRequest;
+  return norm(a.query) !== norm(b.query) || norm(a.variables) !== norm(b.variables);
 }
 
-/** True when saving would drop headers (credential headers, or text that is not a JSON object). */
+/** True when saving would drop something: credential headers, header text that is not JSON, or literal
+ * credentials in a REST tab's URL or form fields. */
 export function hasCredentials(tab: PluginTab): boolean {
   const text = tab.headers.trim();
-  return !!text && headersToSave(text) !== text;
+  if (text && headersToSave(text) !== text) return true;
+  if (!isHttpTab(tab)) return false;
+  const raw = rawHttpRequest(tab, '');
+  const stored = requestForStorage({ ...raw, headers: '' });
+  return stored.url !== raw.url || stored.formFields.length !== raw.formFields.length;
+}
+
+/**
+ * The name the save dialog suggests. REST: method and URL path, without the query string (it may hold a key, and
+ * names are stored as typed).
+ */
+export function defaultName(tab: PluginTab): string {
+  if (isHttpTab(tab)) {
+    const path = (tab.url ?? '')
+      .trim()
+      .replace(/[?#].*$/, '')
+      .replace(/^https?:\/\/[^/]+/i, '');
+    return path ? `${tab.method ?? 'GET'} ${path}`.slice(0, 200) : 'New request';
+  }
+  return tab.title && tab.title !== '<untitled>' ? tab.title : 'New request';
+}
+
+/** Tab values that show a saved request (either kind). */
+function tabValues(request: SavedRequest) {
+  if (isHttpRequest(request)) {
+    return {
+      kind: 'http' as const,
+      method: request.method,
+      url: request.url,
+      headers: request.headers,
+      bodyType: request.bodyType,
+      body: request.body,
+      formFields: request.formFields.map(f => ({ ...f })),
+      fileName: request.fileName || null,
+    };
+  }
+  return {
+    kind: 'graphql' as const,
+    query: request.query,
+    variables: request.variables,
+    headers: request.headers,
+    operationName: request.operationName,
+  };
+}
+
+/** Files are never saved: after opening, file rows and a binary body need the file again. */
+function filesToChoose(request: SavedRequest): string[] {
+  if (!isHttpRequest(request)) return [];
+  const rows =
+    request.bodyType === 'form-data'
+      ? request.formFields.filter(f => f.type === 'file' && f.enabled).map(f => f.key || 'file')
+      : [];
+  return request.bodyType === 'binary' ? ['the body', ...rows] : rows;
 }
 
 const byPosition = (a: CollectionNode, b: CollectionNode) => a.position - b.position || a.name.localeCompare(b.name);
@@ -166,7 +266,9 @@ export function createCollectionsState(api: ExplorerPluginApi, adapter: Collecti
         const children = node.kind === 'request' ? undefined : build(node.id);
         const matches = !term || node.name.toLowerCase().includes(term);
         if (term && !matches && !children?.length) return [];
-        return [{ id: node.id, label: node.name, ...(children ? { children } : {}) }];
+        // REST requests show their method after the name.
+        const hint = node.request && isHttpRequest(node.request) ? node.request.method : undefined;
+        return [{ id: node.id, label: node.name, ...(children ? { children } : {}), ...(hint ? { hint } : {}) }];
       });
     return build(null);
   });
@@ -357,20 +459,23 @@ export function createCollectionsState(api: ExplorerPluginApi, adapter: Collecti
     if (!node || node.kind !== 'request' || !node.request) return;
     selected.value = id;
     const request = node.request;
-    if (isHttpRequest(request)) {
-      api.ui.notify(`"${node.name}" is a REST request. REST requests open with vue-graphql-explorer 0.4.0.`, 'error');
-      return;
-    }
     const meta = metaFor(node, request.captures ?? []);
-    api.tabs.open(
-      {
-        query: request.query,
-        variables: request.variables,
-        headers: request.headers,
-        operationName: request.operationName,
-      },
-      { meta, focusExisting: tab => tabMeta(tab)?.nodeId === node.id },
+    const existing = api.tabs.list.some(tab => tabMeta(tab)?.nodeId === node.id);
+    api.tabs.open(tabValues(request), { meta, focusExisting: tab => tabMeta(tab)?.nodeId === node.id });
+    const files = filesToChoose(request);
+    if (!existing && files.length) {
+      api.ui.notify(`"${node.name}": choose the file for ${files.join(', ')} again. Files are never saved.`);
+    }
+  }
+
+  /** Refuses a REST save to a server from before REST requests, which would drop the REST fields. */
+  async function canSave(tab: PluginTab): Promise<boolean> {
+    if (!isHttpTab(tab) || (await supportsHttp())) return true;
+    api.ui.notify(
+      'This collections server stores GraphQL requests only. Upgrade vue-graphql-explorer-collections on the server to save REST requests.',
+      'error',
     );
+    return false;
   }
 
   /** Ctrl+S: updates the active tab's saved request, or opens the save dialog. */
@@ -379,6 +484,7 @@ export function createCollectionsState(api: ExplorerPluginApi, adapter: Collecti
     if (!tab) return;
     const meta = tabMeta(tab);
     const node = meta ? byId.value.get(meta.nodeId) : undefined;
+    if (!(await canSave(tab))) return;
     if (node?.request) {
       await saveInPlace(tab, node);
       return;
@@ -436,24 +542,19 @@ export function createCollectionsState(api: ExplorerPluginApi, adapter: Collecti
       return;
     }
     const saved = current.request;
-    if (isHttpRequest(saved)) return;
-    api.tabs.update(tab.id, {
-      query: saved.query,
-      variables: saved.variables,
-      headers: saved.headers,
-      operationName: saved.operationName,
-      meta: metaFor(current, saved.captures ?? []),
-    });
+    api.tabs.update(tab.id, { ...tabValues(saved), meta: metaFor(current, saved.captures ?? []) });
   }
 
   function credentialNote(tab: PluginTab, text: string) {
-    return hasCredentials(tab) ? `${text} Credential headers were not saved.` : text;
+    if (!hasCredentials(tab)) return text;
+    return isHttpTab(tab) ? `${text} Credentials were not saved.` : `${text} Credential headers were not saved.`;
   }
 
   /** Save dialog: saves the tab as a new request in `parentId` (or in a new collection named `newCollection`). */
   async function saveAs(tabId: string, name: string, parentId: string | null, newCollection?: string) {
     const tab = api.tabs.list.find(t => t.id === tabId);
     if (!tab || !workspaceId.value) return false;
+    if (!(await canSave(tab))) return false;
     const wid = workspaceId.value;
     let target = parentId;
     if (!target) {

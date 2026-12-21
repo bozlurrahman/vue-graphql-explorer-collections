@@ -106,6 +106,18 @@ async function pressCtrlS(w: Wrapper) {
   await settle();
 }
 
+/** The add-tab button opens a menu (the plugin turns REST tabs on): pick the kind. */
+async function addTab(w: Wrapper, kind: 'GraphQL' | 'REST') {
+  await w.find('.graphiql-tab-add').trigger('click');
+  await settle();
+  const option = Array.from(document.querySelectorAll<HTMLElement>('.graphiql-tab-add-option')).find(o =>
+    o.textContent?.includes(kind),
+  );
+  if (!option) throw new Error('No add-tab menu');
+  option.click();
+  await settle();
+}
+
 const dialog = (title: string) =>
   document.body.querySelector(`.graphiql-dialog[aria-label="${title}"]`) as HTMLElement | null;
 
@@ -138,7 +150,7 @@ describe(`collections plugin on Vue ${vueMajor}`, () => {
     const save = dialog('Save request')!;
     expect(save).not.toBeNull();
     expect((save.querySelector('input') as HTMLInputElement).value).toBe('Books');
-    expect(save.textContent).toContain('Credential headers');
+    expect(save.textContent).toContain('Credentials are not saved');
     clickButton(save, 'Save');
     await settle();
 
@@ -205,8 +217,7 @@ describe(`collections plugin on Vue ${vueMajor}`, () => {
     await openPanel(w);
 
     // A second tab with other text; opening the saved request goes back to the first tab.
-    await w.find('.graphiql-tab-add').trigger('click');
-    await settle();
+    await addTab(w, 'GraphQL');
     await type(queryEditor(w), 'query Other { books }');
     expect(w.element.querySelectorAll('.graphiql-tab')).toHaveLength(2);
 
@@ -509,6 +520,112 @@ describe(`collections plugin on Vue ${vueMajor}`, () => {
     expect(treeLabels(w).filter(l => l === 'A' || l === 'B')).toEqual(['B', 'A']);
   });
 
+  describe('REST requests (COL-13)', () => {
+    const urlInput = (w: Wrapper) => w.find('.graphiql-url-input').element as unknown as HTMLInputElement;
+    const methodSelect = (w: Wrapper) => w.find('.graphiql-url-method').element as unknown as HTMLSelectElement;
+    async function choose(el: HTMLSelectElement, value: string) {
+      el.value = value;
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      await settle();
+    }
+    const savedRequest = (i = 1) => storedData()!.nodes[i]!.request as unknown as Record<string, unknown>;
+
+    it('saves a REST tab without literal credentials and shows its method in the tree', async () => {
+      const w = await mountExplorer();
+      await addTab(w, 'REST');
+      await choose(methodSelect(w), 'POST');
+      await type(urlInput(w), 'https://api.example.com/books?api_key=live-123&page=2&token={{token}}');
+      await choose(w.find('.graphiql-body-type').element as unknown as HTMLSelectElement, 'json');
+      await type(queryEditor(w), '{"title":"{{title}}"}');
+      await type(headerEditor(w), '{"Authorization":"Bearer abc","Accept":"application/json"}');
+
+      await pressCtrlS(w);
+      const save = dialog('Save request')!;
+      expect((save.querySelector('input') as HTMLInputElement).value).toBe('POST /books');
+      expect(save.textContent).toContain('Credentials are not saved');
+      (save.querySelector('input') as HTMLInputElement).value = 'Add book';
+      save.querySelector('input')!.dispatchEvent(new Event('input'));
+      clickButton(save, 'Save');
+      await settle();
+
+      expect(savedRequest()).toEqual({
+        type: 'http',
+        method: 'POST',
+        url: 'https://api.example.com/books?page=2&token={{token}}',
+        headers: '{\n  "Accept": "application/json"\n}',
+        bodyType: 'json',
+        body: '{"title":"{{title}}"}',
+        formFields: [],
+        fileName: '',
+        description: '',
+      });
+      expect(JSON.stringify(storedData())).not.toContain('live-123');
+      expect(JSON.stringify(storedData())).not.toContain('Bearer abc');
+
+      await openPanel(w);
+      const row = Array.from(w.element.querySelectorAll('.graphiql-tree-row')).find(r =>
+        r.textContent?.includes('Add book'),
+      )!;
+      expect(row.querySelector('.graphiql-tree-hint')?.textContent).toBe('POST');
+    });
+
+    it('marks a changed REST tab and saves it in place', async () => {
+      const w = await mountExplorer();
+      await addTab(w, 'REST');
+      await type(urlInput(w), '/rest/books');
+      await pressCtrlS(w);
+      clickButton(dialog('Save request')!, 'Save');
+      await settle();
+      const badge = () => w.element.querySelector('.graphiql-tab-active .graphiql-tab-badge')?.textContent ?? null;
+      expect(badge()).toBeNull();
+
+      await choose(methodSelect(w), 'DELETE');
+      expect(badge()).toBe('•');
+      await pressCtrlS(w);
+      expect(dialog('Save request')).toBeNull();
+      expect(badge()).toBeNull();
+      expect(savedRequest()).toMatchObject({ type: 'http', method: 'DELETE', url: '/rest/books' });
+    });
+
+    it('opens a saved REST request in a REST tab and asks for files again', async () => {
+      const w = await mountExplorer();
+      await addTab(w, 'REST');
+      await choose(methodSelect(w), 'POST');
+      await type(urlInput(w), '/upload');
+      await choose(w.find('.graphiql-body-type').element as unknown as HTMLSelectElement, 'form-data');
+      await w.find('.graphiql-form-add').trigger('click');
+      await settle();
+      await type(
+        w.find('.graphiql-form-fields input[aria-label="Key"]').element as unknown as HTMLInputElement,
+        'avatar',
+      );
+      await choose(w.find('.graphiql-form-type').element as unknown as HTMLSelectElement, 'file');
+      await pressCtrlS(w);
+      clickButton(dialog('Save request')!, 'Save');
+      await settle();
+      expect(savedRequest()).toMatchObject({
+        bodyType: 'form-data',
+        formFields: [{ key: 'avatar', value: '', type: 'file', enabled: true }],
+      });
+
+      // Close the tab, then open the request from the tree.
+      (w.element.querySelector('.graphiql-tab-active .graphiql-tab-close') as HTMLElement).click();
+      await settle();
+      await openPanel(w);
+      (
+        Array.from(w.element.querySelectorAll('.graphiql-tree-row')).find(r =>
+          r.textContent?.includes('POST /upload'),
+        ) as HTMLElement
+      ).click();
+      await settle();
+      expect(w.find('.graphiql-tab-active').text()).toContain('POST /upload');
+      expect(methodSelect(w).value).toBe('POST');
+      expect(urlInput(w).value).toBe('/upload');
+      expect(w.element.querySelector('.graphiql-form-fields input[aria-label="Key"]')).not.toBeNull();
+      expect(document.body.textContent).toContain('choose the file for avatar again');
+    });
+  });
+
   describe('server storage (url)', () => {
     let store: CollectionStore;
     let seen: (string | undefined)[];
@@ -616,6 +733,22 @@ describe(`collections plugin on Vue ${vueMajor}`, () => {
       expect(preview).toContain('Shop / Health');
       const [workspace] = await store.listWorkspaces();
       expect((await store.listNodes(workspace!.id)).map(n => n.name)).toEqual(['Shop', 'Auth', 'Login']);
+    });
+
+    it('refuses to save a REST tab to a server from before REST requests', async () => {
+      const w = await mountExplorer(createCollectionsPlugin({ url: '/explorer-collections' }), {
+        'x-host-auth': 'yes',
+      });
+      const current = globalThis.fetch;
+      vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+        String(input).endsWith('/info')
+          ? Promise.resolve(new Response('{"error":"Not found."}', { status: 404 }))
+          : current(input, init),
+      );
+      await addTab(w, 'REST');
+      await pressCtrlS(w);
+      expect(dialog('Save request')).toBeNull();
+      expect(document.body.textContent).toContain('This collections server stores GraphQL requests only.');
     });
 
     it('says so when the server allows no workspace', async () => {
@@ -945,8 +1078,7 @@ describe(`collections plugin on Vue ${vueMajor}`, () => {
 
       // Another request uses the token.
       nextResult = { data: { books: 'ok' } };
-      await w.find('.graphiql-tab-add').trigger('click');
-      await settle();
+      await addTab(w, 'GraphQL');
       await type(headerEditor(w), '{"Authorization": "Bearer {{token}}"}');
       await w.find('.execute-btn').trigger('click');
       await settle();

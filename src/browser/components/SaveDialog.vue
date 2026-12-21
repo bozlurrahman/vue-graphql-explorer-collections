@@ -3,7 +3,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue-demi';
 import { ExplorerDialog, type ExplorerPluginApi } from 'vue-graphql-explorer/plugin';
-import { stateFor } from '../state';
+import { defaultName, stateFor } from '../state';
 
 interface Props {
   api: ExplorerPluginApi;
@@ -25,7 +25,7 @@ watch(
   open => {
     if (!open) return;
     const tab = props.api.tabs.list.find(t => t.id === saveDialog.tabId);
-    name.value = tab?.title && tab.title !== '<untitled>' ? tab.title : 'New request';
+    name.value = tab ? defaultName(tab) : 'New request';
     target.value = containers.value[0]?.id ?? NEW;
   },
 );
@@ -68,7 +68,10 @@ const indent = (depth: number) => '  '.repeat(depth);
         <input v-model="newCollection" type="text" class="gx-input" @keydown.enter.prevent="confirm" />
       </label>
       <p v-if="saveDialog.credentialsRemoved" class="gx-note">
-        Credential headers (Authorization, tokens, cookies) are not saved. Use a placeholder such as
+        Credentials are not saved: credential headers (Authorization, tokens, cookies), and in REST requests URL
+        parameters and form fields such as
+        <code>api_key</code>
+        . Use a placeholder such as
         <code>{{ tokenExample }}</code>
         and keep the value in an environment.
       </p>

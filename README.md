@@ -64,7 +64,7 @@ It is also the official example of a plugin built only on the explorer's public 
 npm install vue-graphql-explorer vue-graphql-explorer-collections
 ```
 
-The browser part needs `vue` (`^2.7.0 || ^3.3.0`) and `vue-graphql-explorer` (`^0.3.0`), which the host has
+The browser part needs `vue` (`^2.7.0 || ^3.3.0`) and `vue-graphql-explorer` (`^0.4.0`), which the host has
 already. The server part needs neither (they are optional peers, so a server-only install does not pull Vue in), only
 one database driver (see [Database URLs](#database-urls)).
 

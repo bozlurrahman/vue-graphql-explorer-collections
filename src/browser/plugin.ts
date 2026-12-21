@@ -53,6 +53,8 @@ export function createCollectionsPlugin(options: CollectionsPluginOptions): Expl
     title: 'Collections',
     icon,
     apiVersion: 1,
+    // REST tabs (core EXP-18): saved and imported REST requests always open.
+    rest: true,
     panel: CollectionsPanel,
     setup(api) {
       const adapter = hasUrl
