@@ -673,7 +673,7 @@ parameters are edited in the URL).
   HAR"; cookies and `Set-Cookie` always dropped, since a HAR holds live sessions) and Insomnia v5 YAML (today only a
   message; needs a YAML parser). Later candidates: Hoppscotch collections (REST and GraphQL), OpenAPI 3 / Swagger 2 (one request per operation, example
   bodies, `{{baseUrl}}` from `servers`), Thunder Client, Bruno (`.bru` files: needs a folder or zip input).
-- [ ] **COL-17 Docs and release `0.2.0`.** Planned 2026-12-17. README (REST requests, file rows, CORS, `GET /info`,
+- [x] **COL-17 Docs and release `0.2.0`.** Planned 2026-12-17. README (REST requests, file rows, CORS, `GET /info`,
   format version 2), CHANGELOG, peer range `^0.4.0`, a host check like COL-09.
   - 2026-12-21: README section "REST requests" (saved shape, files, credentials, CORS, server version), `GET /info` in
     the HTTP API table, import and export of REST requests (format version 2, credentials to placeholders, dynamic
@@ -687,8 +687,9 @@ parameters are edited in the URL).
     `headers.Content-Type` stored; `Ctrl+S` into a new collection; the tree shows `GET`; after a reload the request
     opens in a REST tab with its placeholders and sends again; a GraphQL tab still works; no console warnings. The
     test collection and environments were deleted from the host database afterwards.
-  - Open: tag `v0.2.0`; then intelli-app-operations moves to `vue-graphql-explorer-collections` `^0.2.0` (server and
-    nuxt) and `vue-graphql-explorer` `^0.4.0` (nuxt) in one commit (0.1.0 cannot be installed with core 0.4).
+  - Released `0.2.0` 2026-12-22 (tag `v0.2.0`, npm `latest`). intelli-app-operations `60bc5f376`: server and nuxt on
+    `vue-graphql-explorer-collections` `^0.2.0`, nuxt on `vue-graphql-explorer` `^0.4.0`, from npm (server `tsc`,
+    nuxt `nuxi typecheck` clean). Its running `nuxt dev` and `nest start --watch` must be restarted to load them.
 
 Each step: lint, typecheck, tests on Vue 3 and Vue 2.7, server tests, both playgrounds in headless Chrome, CHANGELOG.
 
@@ -728,5 +729,5 @@ Then update the status table below.
 | COL-14 | REST: environments, post-response rules           | done 2026-12-21                                            |
 | COL-15 | REST: relay (optional)                            | later, not in 0.2.0 (owner, 2026-12-17)                    |
 | COL-16 | REST: Postman and Insomnia import, format v2      | done 2026-12-21 (send test against the demo REST API) |
-| COL-17 | REST: docs, release 0.2.0                         | release prepared 2026-12-21; host check passed 2026-12-22; tag open |
+| COL-17 | REST: docs, release 0.2.0                         | done 2026-12-22 (`0.2.0` on npm; host on it)               |
 | COL-18 | More import sources (HAR, Insomnia v5 first)      | after 0.2.0 (owner, 2026-12-20)                            |
