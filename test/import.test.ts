@@ -410,7 +410,7 @@ describe('own format', () => {
 describe('parseImport', () => {
   it('names what it cannot read', () => {
     expect(() => parseImport('not json')).toThrow('The file is not JSON.');
-    expect(() => parseImport('type: collection.insomnia.rest/5.0\nname: x')).toThrow(/Insomnia v5/);
+    expect(() => parseImport('type: collection.insomnia.rest/5.0\nname: x')).toThrow(/parseImportAsync/);
     expect(() => parseImport('{"a": 1}')).toThrow(/Unknown file/);
   });
 });

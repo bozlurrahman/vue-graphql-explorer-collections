@@ -18,7 +18,7 @@ import type {
   SavedRequest,
 } from '../types';
 
-export type ImportFormat = 'native' | 'postman' | 'postman-environment' | 'insomnia';
+export type ImportFormat = 'native' | 'postman' | 'postman-environment' | 'insomnia' | 'insomnia-v5' | 'har';
 
 export interface ImportResult {
   format: ImportFormat;

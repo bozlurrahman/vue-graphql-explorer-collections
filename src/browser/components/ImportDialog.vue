@@ -1,5 +1,5 @@
-<!-- Import dialog (COL-07, COL-16): pick or paste a Postman, Insomnia v4 or own export file, see what it holds
-     (GraphQL and REST requests) and what is left out, then add it. Nothing is saved before "Import". Values are
+<!-- Import dialog (COL-07, COL-16, COL-18): pick or paste a Postman, Insomnia (v4, v5), HAR or own export file, see
+     what it holds (GraphQL and REST requests) and what is left out, then add it. Nothing is saved before "Import". Values are
      never shown: only names and counts. A server that stores GraphQL requests only gets "Import GraphQL requests
      only", with the REST requests listed as left out. -->
 <script setup lang="ts">
@@ -7,7 +7,7 @@ import { computed, ref, watch } from 'vue-demi';
 import { ExplorerDialog, type ExplorerPluginApi } from 'vue-graphql-explorer/plugin';
 import {
   countByKind,
-  parseImport,
+  parseImportAsync,
   withoutHttpRequests,
   type ImportFormat,
   type ImportResult,
@@ -47,13 +47,23 @@ watch(
   },
 );
 
-const parsed = computed<{ result: ImportResult | null; error: string | null }>(() => {
-  if (!text.value.trim()) return { result: null, error: null };
-  try {
-    return { result: parseImport(text.value), error: null };
-  } catch (e) {
-    return { result: null, error: errorText(e) };
+const parsed = ref<{ result: ImportResult | null; error: string | null }>({ result: null, error: null });
+/** Parses on every change; an older parse that ends later (YAML loads its parser first) is ignored. */
+let parseRun = 0;
+watch(text, value => {
+  const run = ++parseRun;
+  if (!value.trim()) {
+    parsed.value = { result: null, error: null };
+    return;
   }
+  parseImportAsync(value).then(
+    result => {
+      if (run === parseRun) parsed.value = { result, error: null };
+    },
+    (e: unknown) => {
+      if (run === parseRun) parsed.value = { result: null, error: errorText(e) };
+    },
+  );
 });
 
 const FORMATS: Record<ImportFormat, string> = {
@@ -61,6 +71,8 @@ const FORMATS: Record<ImportFormat, string> = {
   postman: 'Postman collection',
   'postman-environment': 'Postman environment',
   insomnia: 'Insomnia v4 export',
+  'insomnia-v5': 'Insomnia v5 export',
+  har: 'HAR file',
 };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -142,15 +154,15 @@ async function confirm() {
 <template>
   <ExplorerDialog :open="open" title="Import" @close="emit('close')">
     <p class="gx-note">
-      A Postman collection (v2.1 or v2.0) or environment, an Insomnia v4 export (JSON), or a collections export.
-      Collections are added; nothing is replaced.
+      A Postman collection (v2.1 or v2.0) or environment, an Insomnia export (v4 JSON or v5 YAML), a HAR file from the
+      browser's developer tools, or a collections export. Collections are added; nothing is replaced.
     </p>
     <label class="gx-field">
       <span>File</span>
       <input
         ref="fileInput"
         type="file"
-        accept=".json,application/json"
+        accept=".json,.yaml,.yml,.har,application/json,application/yaml"
         class="gx-input"
         aria-label="Import file"
         @change="onFile"

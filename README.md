@@ -37,8 +37,8 @@ scripts: a shared request never runs someone else's code.
 URL-encoded or binary body, and the response status and headers. Save, open, environments and post-response rules
 work as for GraphQL. See [REST requests](#rest-requests).
 
-**Import and export.** Postman collections (v2.1, v2.0) and environments, Insomnia v4 exports, and this package's own
-JSON export, GraphQL and REST requests alike. A preview lists what is added and what is left out.
+**Import and export.** Postman collections (v2.1, v2.0) and environments, Insomnia exports (v4 JSON, v5 YAML), HAR
+recordings from the browser's developer tools, and this package's own JSON export, GraphQL and REST requests alike. A preview lists what is added and what is left out.
 
 ![Import dialog previewing a Postman collection](https://raw.githubusercontent.com/bozlurrahman/vue-graphql-explorer-collections/main/docs/media/import.png)
 
@@ -299,8 +299,16 @@ Imported collections are added; nothing is replaced or merged.
   (`pm.environment.set('token', pm.response.json().data.login.token)`, `pm.response.headers.get('X-Request-Id')`,
   `pm.response.code`) becomes a post-response rule; its variables become secret. Other scripts are not imported and
   are counted. Postman environment files become environments.
-- **Insomnia** v4 export (JSON; Insomnia 8+: export as "Insomnia v4"): workspaces become collections, request
-  groups folders; `{{ _.name }}` becomes `{{name}}`; base and sub environments become environments.
+- **Insomnia** v4 export (JSON) or v5 export (YAML, Insomnia 11+): workspaces (v4) or the file (v5) become
+  collections, request groups folders; `{{ _.name }}` becomes `{{name}}`; a request without its own auth takes its
+  folder's; base and sub environments become environments. A v5 after-response script that only stores response
+  values (`insomnia.environment.set('token', insomnia.response.json().token)`) becomes a post-response rule. The YAML
+  parser ([`yaml`](https://www.npmjs.com/package/yaml)) loads only when a YAML file is imported.
+- **HAR** 1.2 (DevTools "Save all as HAR", proxies): the API calls of a recording, one folder per host, named
+  `METHOD /path`; repeated requests once. Page loads (documents, scripts, styles, images, fonts), CORS preflights,
+  cookies and headers the browser sets itself (`Host`, `Origin`, `User-Agent`, `Sec-*`, ...) are left out, and
+  responses are never read. A HAR holds live sessions: literal credentials become placeholders as below, cookies
+  are always dropped.
 - **Own format** (`*.collections.json`, `"format": "vue-graphql-explorer-collections"`): from Export all (every
   collection and environment) or Export in a collection's menu. A team can commit the file and import it again.
   `"version": 2` when the file holds a REST request, `1` otherwise; a 0.1 plugin refuses a version 2 file as "newer"
@@ -314,7 +322,8 @@ Imported collections are added; nothing is replaced or merged.
   their values stay in this browser. Exports never hold secret values or literal credentials.
 - Postman dynamic variables (`{{$guid}}`, `{{$timestamp}}`) are imported as written; sending such a request stops
   with a message until you replace them.
-- `parseImport(text)` and `buildExport(nodes, environments)` are exported from both entries for scripts.
+- `parseImport(text)` (JSON files), `parseImportAsync(text)` (also Insomnia v5 YAML) and
+  `buildExport(nodes, environments)` are exported from both entries for scripts.
 
 ## Security
 

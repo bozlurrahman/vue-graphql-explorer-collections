@@ -673,6 +673,28 @@ parameters are edited in the URL).
   HAR"; cookies and `Set-Cookie` always dropped, since a HAR holds live sessions) and Insomnia v5 YAML (today only a
   message; needs a YAML parser). Later candidates: Hoppscotch collections (REST and GraphQL), OpenAPI 3 / Swagger 2 (one request per operation, example
   bodies, `{{baseUrl}}` from `servers`), Thunder Client, Bruno (`.bru` files: needs a folder or zip input).
+  - HAR and Insomnia v5 done 2026-12-22. `src/shared/import/har.ts`: API calls only (Chrome's `_resourceType`
+    `fetch`/`xhr`; without it, responses that are page loads are left out), CORS preflights left out, one folder per
+    host, `METHOD /path` names, repeated requests once, `http(s):` only; `Cookie` and browser-set headers dropped
+    (forbidden for `fetch`), other headers through the shared credential rule; bodies by MIME type, multipart rows
+    from `params` (files by base name), base64 bodies as binary without a name; responses never read.
+    `src/shared/import/insomnia.ts`: one reader for v4 and v5 (`createReader`); v5 tree with `children` folders,
+    `meta.sortKey` order, gRPC (`greq_`) and WebSocket (`ws-req_`) skipped, `scripts.afterResponse` through
+    `scriptToCaptures` (`insomnia.` read as `pm.`), `preRequest` scripts counted; folder auth inherited (v4 too).
+  - `parseImportAsync(text)` (new export): JSON as before, Insomnia v5 YAML through a dynamic `import('yaml')`
+    (`yaml` 2.9, ISC, new dependency, external in the builds, so the host's bundler splits it out),
+    `maxAliasCount: 100` against alias bombs. `parseImport` stays sync for JSON. The import dialog parses
+    asynchronously (the last change wins).
+  - Fixtures `chrome.har` and `insomnia-rest.v5.yaml`, written by hand in each format with fake values (as the v4
+    fixtures; real exports still open). Tests: 6 HAR, 6 Insomnia v5 (one is the alias bomb).
+  - Found, not changed: environment variable names that contain `auth` (`author`) are made secret on import, by the
+    credential-name rule (`isCredentialHeader`). Safe, but surprising; a narrower rule for variable names is a
+    possible later change.
+  - Checks: lint, typecheck, 120 tests (3 skipped) and 27 on Vue 2.7, build (vue3 `index.js` 125.6 kB, 34.6 kB
+    gzip), pack check (55 files, 119.7 kB). Both playgrounds in headless Chrome: HAR and v5 pasted into Import
+    (previews, trees), `yaml` requested only on the YAML import, a HAR request opens in a REST tab, no fake secret
+    in `localStorage`, no console warnings.
+  - Later candidates (not started): Hoppscotch, OpenAPI 3 / Swagger 2, Thunder Client, Bruno.
 - [x] **COL-17 Docs and release `0.2.0`.** Planned 2026-12-17. README (REST requests, file rows, CORS, `GET /info`,
   format version 2), CHANGELOG, peer range `^0.4.0`, a host check like COL-09.
   - 2026-12-21: README section "REST requests" (saved shape, files, credentials, CORS, server version), `GET /info` in
@@ -730,4 +752,4 @@ Then update the status table below.
 | COL-15 | REST: relay (optional)                            | later, not in 0.2.0 (owner, 2026-12-17)                    |
 | COL-16 | REST: Postman and Insomnia import, format v2      | done 2026-12-21 (send test against the demo REST API) |
 | COL-17 | REST: docs, release 0.2.0                         | done 2026-12-22 (`0.2.0` on npm; host on it)               |
-| COL-18 | More import sources (HAR, Insomnia v5 first)      | after 0.2.0 (owner, 2026-12-20)                            |
+| COL-18 | More import sources (HAR, Insomnia v5 first)      | HAR and Insomnia v5 done 2026-12-22; later candidates open |

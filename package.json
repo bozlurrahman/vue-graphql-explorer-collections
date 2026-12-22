@@ -99,12 +99,12 @@
   },
   "peerDependencies": {
     "better-sqlite3": ">=9.0.0",
-    "vue": "^2.7.0 || ^3.3.0",
-    "vue-graphql-explorer": "^0.4.0",
     "knex": ">=3.0.0",
-    "pg": ">=8.0.0",
+    "mongodb": ">=6.0.0",
     "mysql2": ">=3.0.0",
-    "mongodb": ">=6.0.0"
+    "pg": ">=8.0.0",
+    "vue": "^2.7.0 || ^3.3.0",
+    "vue-graphql-explorer": "^0.4.0"
   },
   "peerDependenciesMeta": {
     "vue": {
@@ -130,7 +130,8 @@
     }
   },
   "dependencies": {
-    "vue-demi": "^0.14.10"
+    "vue-demi": "^0.14.10",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

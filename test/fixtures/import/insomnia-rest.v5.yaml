@@ -1,0 +1,153 @@
+type: collection.insomnia.rest/5.0
+name: Bookshop v5
+meta:
+  id: wrk_0f3c1d2e4b5a49c8a1b2c3d4e5f60718
+  created: 1766390400000
+  modified: 1766390400000
+  description: Written by hand in Insomnia's v5 export format, fake values only.
+collection:
+  - name: Books
+    meta:
+      id: fld_1a2b3c4d5e6f47089a0b1c2d3e4f5061
+      created: 1766390400000
+      modified: 1766390400000
+      sortKey: -2
+    authentication:
+      type: bearer
+      token: '{{ _.token }}'
+    children:
+      - url: '{{ _.baseUrl }}/books'
+        name: List books
+        meta:
+          id: req_2b3c4d5e6f7048199a0b1c2d3e4f5062
+          created: 1766390400000
+          modified: 1766390400000
+          isPrivate: false
+          sortKey: -1
+        method: GET
+        parameters:
+          - name: page
+            value: '1'
+          - name: debug
+            value: 'true'
+            disabled: true
+        headers:
+          - name: Accept
+            value: application/json
+        settings:
+          renderRequestBody: true
+          encodeUrl: true
+      - url: '{{ _.baseUrl }}/books'
+        name: Create book
+        meta:
+          id: req_3c4d5e6f708149209a0b1c2d3e4f5063
+          created: 1766390400000
+          modified: 1766390400000
+          sortKey: 0
+        method: POST
+        body:
+          mimeType: application/json
+          text: |-
+            {
+              "title": "Dune",
+              "author": "{{ _.writer }}"
+            }
+        headers:
+          - name: Content-Type
+            value: application/json
+          - name: X-Api-Key
+            value: fake-v5-key
+        scripts:
+          preRequest: ''
+          afterResponse: |-
+            const body = insomnia.response.json();
+            insomnia.environment.set("bookId", body.id);
+            insomnia.environment.set("requestId", insomnia.response.headers.get("X-Request-Id"));
+      - url: '{{ _.baseUrl }}/books/42/cover'
+        name: Upload cover
+        meta:
+          id: req_4d5e6f7081924a319a0b1c2d3e4f5064
+          created: 1766390400000
+          modified: 1766390400000
+          sortKey: 1
+        method: POST
+        body:
+          mimeType: multipart/form-data
+          params:
+            - name: caption
+              value: Front
+            - name: cover
+              type: file
+              fileName: /home/dave/pictures/cover.png
+        authentication:
+          type: none
+  - url: '{{ _.baseUrl }}/login'
+    name: Login
+    meta:
+      id: req_5e6f708192a34b429a0b1c2d3e4f5065
+      created: 1766390400000
+      modified: 1766390400000
+      sortKey: 2
+    method: POST
+    body:
+      mimeType: application/x-www-form-urlencoded
+      params:
+        - name: user
+          value: demo
+        - name: password
+          value: fake-v5-pass
+    authentication:
+      type: basic
+      username: demo
+      password: fake-v5-basic
+    scripts:
+      preRequest: insomnia.environment.set("ts", Date.now());
+      afterResponse: ''
+  - url: '{{ _.baseUrl }}/graphql'
+    name: GraphQL books
+    meta:
+      id: req_6f708192a3b44c539a0b1c2d3e4f5066
+      created: 1766390400000
+      modified: 1766390400000
+      sortKey: 3
+    method: POST
+    body:
+      mimeType: application/graphql
+      text: '{"query":"query Books { books { id } }","operationName":"Books"}'
+  - url: grpc://localhost:50051
+    name: Stream prices
+    meta:
+      id: greq_708192a3b4c54d649a0b1c2d3e4f5067
+      created: 1766390400000
+      modified: 1766390400000
+      sortKey: 4
+    protoMethodName: /prices.Prices/Stream
+cookieJar:
+  name: Default Jar
+  meta:
+    id: jar_8192a3b4c5d64e759a0b1c2d3e4f5068
+  cookies:
+    - key: session
+      value: fake-v5-cookie
+      domain: api.example.test
+environments:
+  name: Base Environment
+  meta:
+    id: env_92a3b4c5d6e74f869a0b1c2d3e4f5069
+    created: 1766390400000
+    modified: 1766390400000
+    isPrivate: false
+  data:
+    baseUrl: https://api.example.test
+    writer: Herbert
+  subEnvironments:
+    - name: Staging
+      meta:
+        id: env_a3b4c5d6e7f8409a9a0b1c2d3e4f506a
+        created: 1766390400000
+        modified: 1766390400000
+        isPrivate: false
+        sortKey: 1
+      data:
+        baseUrl: https://staging.example.test
+        token: fake-v5-token

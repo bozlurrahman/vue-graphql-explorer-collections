@@ -6,6 +6,20 @@ contain breaking changes; they are listed under **Breaking**.
 
 ## [Unreleased]
 
+### Added
+
+- Import of HAR 1.2 files (COL-18): the API calls of a browser or proxy recording, one folder per host, repeated
+  requests once. Page loads, CORS preflights, cookies, browser-set headers and responses are left out; literal
+  credentials become placeholders.
+- Import of Insomnia v5 exports (YAML, COL-18), with the same mapping as v4. After-response scripts that only store
+  response values become post-response rules. `parseImportAsync(text)` reads them; the `yaml` package (new
+  dependency) loads only when a YAML file is imported.
+
+### Changed
+
+- Insomnia import (v4 and v5): a request without its own auth takes its folder's auth, as in Insomnia.
+- `parseImport` on an Insomnia v5 file now says to use `parseImportAsync` (before: "export as Insomnia v4").
+
 ## [0.2.0] - 2026-12-21
 
 REST requests next to GraphQL requests: save, open, environments, post-response rules, import and export. Needs
