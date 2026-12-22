@@ -679,8 +679,16 @@ parameters are edited in the URL).
     the HTTP API table, import and export of REST requests (format version 2, credentials to placeholders, dynamic
     variables), security notes (files, no server-side sending). CHANGELOG `[0.2.0]`, version `0.2.0`. Checks: lint,
     typecheck, 108 + 27 tests (database contract suites in CI), build, pack check (54 files, 111.5 kB).
-  - Open: host check like COL-09 (intelli-app-operations: nuxt on core `^0.4.0`, server and nuxt on `^0.2.0`), then
-    tag `v0.2.0`.
+  - Host check 2026-12-22 (like COL-09), intelli-app-operations with core `0.4.0` from npm and this package's packed
+    `0.2.0` (`npm install --no-save`) in `server/` and `nuxt/`; a second server (port 30021, MariaDB) and Nuxt dev
+    (port 3011, `NUXT_BUILD_DIR`) beside the owner's running ones. Headless Chrome as an admin at
+    `/admin/developer/explorer`: `GET /info` answers `http`; environment created and active; REST tab
+    `{{base}}/{{faqPath}}` through the Nuxt `/api` proxy answered the FAQ JSON; rules on `status` and
+    `headers.Content-Type` stored; `Ctrl+S` into a new collection; the tree shows `GET`; after a reload the request
+    opens in a REST tab with its placeholders and sends again; a GraphQL tab still works; no console warnings. The
+    test collection and environments were deleted from the host database afterwards.
+  - Open: tag `v0.2.0`; then intelli-app-operations moves to `vue-graphql-explorer-collections` `^0.2.0` (server and
+    nuxt) and `vue-graphql-explorer` `^0.4.0` (nuxt) in one commit (0.1.0 cannot be installed with core 0.4).
 
 Each step: lint, typecheck, tests on Vue 3 and Vue 2.7, server tests, both playgrounds in headless Chrome, CHANGELOG.
 
@@ -720,5 +728,5 @@ Then update the status table below.
 | COL-14 | REST: environments, post-response rules           | done 2026-12-21                                            |
 | COL-15 | REST: relay (optional)                            | later, not in 0.2.0 (owner, 2026-12-17)                    |
 | COL-16 | REST: Postman and Insomnia import, format v2      | done 2026-12-21 (send test against the demo REST API) |
-| COL-17 | REST: docs, release 0.2.0                         | release prepared 2026-12-21; host check, tag open |
+| COL-17 | REST: docs, release 0.2.0                         | release prepared 2026-12-21; host check passed 2026-12-22; tag open |
 | COL-18 | More import sources (HAR, Insomnia v5 first)      | after 0.2.0 (owner, 2026-12-20)                            |
